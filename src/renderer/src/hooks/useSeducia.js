@@ -108,7 +108,8 @@ export function useSeducia({
   // (run them) or false (skip); Stop, a new request or unmount resolves false.
   const requestApproval = useCallback((intents) => new Promise(resolve => {
     approvalRef.current?.resolve(false)
-    const items = intents.map(i => describeGatedIntent(i, { label: id => agentById(id)?.label || id }))
+    const tabs = stateRef.current.scopedTabs
+    const items = intents.map(i => describeGatedIntent(i, { label: id => agentById(id)?.label || id, tabs }))
     const entry = {
       items,
       resolve: (ok) => {
@@ -160,15 +161,19 @@ export function useSeducia({
     // Model output is untrusted (it reads terminal text an attacker can
     // influence): anything that executes or closes things waits for a click,
     // unless the user turned confirmation off in Settings.
-    const gated = actions.filter(needsApproval)
+    // depth > 0: this turn answers a readout, so session output (which an
+    // attacker can write) may have shaped it. Prompts then need a click too.
+    const gateCtx = { tabs: scopedTabs, followUp: depth > 0 }
+    const gated = actions.filter(a => needsApproval(a, gateCtx))
     const confirmOn = stateRef.current.settings?.seduciaConfirm !== false
     const approved = !gated.length || !confirmOn || await requestApproval(gated)
 
     const feedback = []
     const readouts = []
     for (const act of actions) {
-      if (needsApproval(act) && !approved) {
-        feedback.push(`Skipped (not approved): ${describeGatedIntent(act).kind.toLowerCase()} ${describeGatedIntent(act).text}`.trim())
+      if (needsApproval(act, gateCtx) && !approved) {
+        const d = describeGatedIntent(act, { tabs: scopedTabs })
+        feedback.push(`Skipped (not approved): ${d.kind.toLowerCase()} ${d.text}`.trim())
         continue
       }
       const res = await applyIntent(act)

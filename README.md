@@ -79,8 +79,15 @@ AppImage (Linux) via `electron-builder`.
 Sush is fully usable for free; paid tiers raise the ceilings (account slots
 per CLI, grid session cap, dictation minutes) and unlock custom agents, cloud
 voices, connected provider accounts, and the Usage Guard. Unlock codes are
-offline HMAC codes — no payment rails, no account required. Redeem one in
-Settings ▸ Plan, or run `unlock SUSH-...` in any session.
+offline Ed25519-signed codes — no payment rails, no account required. The app
+holds only the public key, so it can check codes but not make them. Redeem one
+in Settings ▸ Plan, or run `unlock SUSH-...` in any session.
+
+To mint codes, keep the private key outside the repo (default
+`~/.sush/license-signing-key.pem`, or `SUSH_LICENSE_KEY_FILE`) and run
+`npm run mint -- pro 3`. `npm run mint -- --keygen` makes a new key pair; put
+the printed public key in `src/main/license-keys.mjs`. Codes from the old HMAC
+format are no longer accepted (its secret was public).
 
 ## Documentation
 

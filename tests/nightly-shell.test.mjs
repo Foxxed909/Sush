@@ -353,6 +353,29 @@ describe('Write guard', () => {
     expect(sensitiveWritePath('/home/me/projects/app/.env', home, 'linux')).toBe(false)
     expect(sensitiveWritePath('/home/me/projects/app/README.md', home, 'linux')).toBe(false)
     expect(sensitiveWritePath('/tmp/.bashrc', home, 'linux')).toBe(false)
+    // Login/autostart locations and Sush's own data are persistence too.
+    expect(sensitiveWritePath('/home/me/.config/autostart/x.desktop', home, 'linux')).toBe(true)
+    expect(sensitiveWritePath('/home/me/Library/LaunchAgents/x.plist', home, 'linux')).toBe(true)
+    expect(sensitiveWritePath('/home/me/.local/bin/git', home, 'linux')).toBe(true)
+    expect(sensitiveWritePath('/home/me/..notes/a.md', home, 'linux')).toBe(false)
+    expect(sensitiveWritePath('/data/sush/users.json', home, 'linux', ['/data/sush'])).toBe(true)
+    expect(sensitiveWritePath('/data/sush-other/a', home, 'linux', ['/data/sush'])).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('resolves symlinks before checking', async () => {
+    const { realWritePath, sensitiveWritePath } = await import('../src/main/fs-guard.js')
+    const { mkdtempSync, mkdirSync, symlinkSync, realpathSync } = await import('fs')
+    const { join } = await import('path')
+    const { tmpdir } = await import('os')
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'sush-guard-')))
+    mkdirSync(join(home, '.ssh'))
+    mkdirSync(join(home, 'proj'))
+    symlinkSync(join(home, '.ssh'), join(home, 'proj', 'keys'))
+    const asked = join(home, 'proj', 'keys', 'authorized_keys')
+    expect(sensitiveWritePath(asked, home, 'linux')).toBe(false) // the lexical path looks harmless
+    expect(realWritePath(asked)).toBe(join(home, '.ssh', 'authorized_keys'))
+    expect(sensitiveWritePath(realWritePath(asked), home, 'linux')).toBe(true)
+    expect(realWritePath(join(home, 'proj', 'new', 'file.txt'))).toBe(join(home, 'proj', 'new', 'file.txt'))
   })
 })
 

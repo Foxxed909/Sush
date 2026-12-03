@@ -6,9 +6,8 @@ on:
   pull_request:
 
 jobs:
-  # Two applications, two jobs. Deliberately not one job with two `cd`s: if a
-  # change to Sush can turn Air's build red, or the other way round, then they
-  # are not actually separate, and CI should be the thing that says so.
+  # The Electron app on three platforms. Sush Terminal (term/) has no build
+  # step; its tests run in the same `npm test`.
   sush:
     strategy:
       fail-fast: false

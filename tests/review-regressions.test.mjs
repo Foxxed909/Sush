@@ -83,3 +83,16 @@ it('supports all 50 advertised Enterprise slots and keeps a hard ceiling', () =>
   expect(listAccounts(user.id).providers.claude.slots).toHaveLength(50)
   expect(addAccount(user.id, 'claude', 'Overflow')).toMatchObject({ ok: false, error: 'Slot limit reached (50)' })
 })
+
+it('throttles repeated wrong PINs per identity', () => {
+  const { user } = createUser({ name: 'Locked', pin: '4321' })
+  const t = 1_000_000
+  for (let i = 0; i < 5; i++) expect(activateUser({ id: user.id, pin: '0000' }, t)).toMatchObject({ ok: false, error: 'Wrong PIN' })
+  // The sixth miss starts a delay; during it even the right PIN waits.
+  expect(activateUser({ id: user.id, pin: '0000' }, t)).toMatchObject({ ok: false, retryAfterMs: 2000 })
+  expect(activateUser({ id: user.id, pin: '4321' }, t + 1000)).toMatchObject({ ok: false, error: expect.stringMatching(/Too many/) })
+  expect(activateUser({ id: user.id, pin: '4321' }, t + 2001)).toMatchObject({ ok: true })
+  // Success clears the counter.
+  expect(activateUser({ id: user.id, pin: '0000' }, t + 3000)).toMatchObject({ ok: false, error: 'Wrong PIN' })
+  expect(activateUser({ id: user.id, pin: '4321' }, t + 3000)).toMatchObject({ ok: true })
+})

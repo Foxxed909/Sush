@@ -5,16 +5,44 @@
 // lines. Those must never be trusted like the user's own typing:
 //   1. a launch may only name catalogued agents; the model cannot supply the
 //      command line, label or any other field the launcher would spread in;
-//   2. actions that execute or destroy (launch, run, close-*) need a click.
+//   2. actions that execute or destroy (launch, run, close-*) need a click;
+//   3. `prompt` types text plus Enter into terminals. Into a plain shell that is
+//      `run` by another name, and on a turn that follows a session readout the
+//      text may have been written by whatever the agent just read. Both need a
+//      click, and prompt text never carries newlines or control characters.
 
 // Model-supplied `count` is bounded here; the launcher additionally caps by plan.
+import { runningTargets } from './seducia'
+
 export const MAX_AGENTS_PER_ACTION = 12
 
 // Only these intents change what is running on the machine.
 const GATED = new Set(['launch', 'run', 'close-session', 'close-workspace'])
 
-export function needsApproval(intent) {
-  return GATED.has(intent?.type)
+// `ctx.tabs`: the tabs the action can reach (used to resolve a prompt's
+// targets). `ctx.followUp`: this turn answers a readout of session output.
+// A prompt with no tab list fails closed.
+export function needsApproval(intent, ctx = {}) {
+  if (GATED.has(intent?.type)) return true
+  if (intent?.type !== 'prompt') return false
+  if (ctx.followUp) return true
+  if (!Array.isArray(ctx.tabs)) return true
+  return promptTargets(intent, ctx.tabs).some(t => !t.agentId)
+}
+
+export function promptTargets(intent, tabs) {
+  return runningTargets(Array.isArray(tabs) ? tabs : [], intent?.target)
+}
+
+// What a prompt may type into a terminal: one line of printable text. Newlines
+// would submit early (or run extra shell commands), Tab completes, and ESC/CSI
+// sequences can drive the terminal itself. The caller adds the single Enter.
+export function cleanPromptText(text) {
+  return String(text ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
+    .trim()
 }
 
 // Keep only { id, count, model, effort } for agents that exist in the catalog.
@@ -52,8 +80,18 @@ const clip = (text, n = 120) => {
 
 // One human-readable line per gated action, shown on the approval card.
 // Shows the literal command for `run` — what will execute, not a paraphrase.
-export function describeGatedIntent(intent, { label = id => id } = {}) {
+export function describeGatedIntent(intent, { label = id => id, tabs } = {}) {
   switch (intent?.type) {
+    case 'prompt': {
+      const where = Array.isArray(tabs)
+        ? promptTargets(intent, tabs).map(t => t.label || (t.agentId ? label(t.agentId) : 'shell')).join(', ')
+        : ''
+      return {
+        kind: 'Type into',
+        text: `${where || intent.target || 'sessions'}: ${clip(cleanPromptText(intent.text), 200)}`,
+        mono: true
+      }
+    }
     case 'launch': {
       const crew = (Array.isArray(intent.agents) ? intent.agents : [])
         .map(a => `${Math.max(1, Number(a?.count) || 1)}× ${label(a?.id) || a?.id || '?'}`)

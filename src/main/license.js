@@ -5,10 +5,10 @@ import { resolveStoredLicense, verifySignedCode } from './license-core.mjs'
 import { atomicWriteJson } from './secure-storage'
 
 // Offline tier gating. The user redeems a code I mint (tools/mint-code.mjs); the
-// app verifies it locally — no server, no payment. Verification is HMAC-based,
-// so it works fully offline. Gating is GENTLE: locked features show an "unlock"
-// hint, they don't fight the user. See license-secret.mjs for why a leaked
-// secret isn't a breach here.
+// app verifies it locally — no server, no payment. Codes are Ed25519-signed and
+// the app holds only the public key (license-keys.mjs), so it works fully
+// offline and can't be used to mint codes. Gating is GENTLE: locked features
+// show an "unlock" hint, they don't fight the user.
 //
 // One source of truth for what each tier unlocks. Main reads it directly for
 // the things it owns (account slots, cloud TTS); the renderer mirrors it via

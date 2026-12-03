@@ -38,7 +38,7 @@ import { resolveExecutable, shimSpawnSpec } from './exec'
 import { createCapabilityCache } from './provider-capabilities'
 import { parseGitPorcelainZ } from './git-porcelain'
 import { clipDiff, diffArgs } from './git-diff'
-import { sensitiveWritePath } from './fs-guard'
+import { realWritePath, sensitiveWritePath } from './fs-guard'
 import {
   augmentClaudeCommand, claudeConfigRoots, cleanupThreadEventFile, ensureClaudeThreadSettings,
   prepareThreadEventFile, readThread, sweepThreadEventFiles
@@ -2201,10 +2201,18 @@ export function registerIpcHandlers(win) {
   ipcMain.handle('sush:write-file', async (event, payload = {}) => {
     const { path: filePath, content } = payload || {}
     const target = guardedFsTarget(filePath)
-    if (target.ok && sensitiveWritePath(target.path)) {
-      return { ok: false, error: 'Sush does not write credential or shell startup files — edit them in a terminal.' }
-    }
     if (!target.ok) return target
+    // Check where the write really lands (symlinks resolved), and write there,
+    // so a link inside a project can't point the editor at ~/.ssh.
+    const real = realWritePath(target.path)
+    let userData = null
+    try { userData = app.getPath('userData') } catch {}
+    const protectedDirs = userData ? [userData, realWritePath(userData)] : []
+    if (sensitiveWritePath(target.path, undefined, undefined, protectedDirs) ||
+        sensitiveWritePath(real, realWritePath(homedir()), undefined, protectedDirs)) {
+      return { ok: false, error: 'Sush does not write credential, startup or login files, or its own data — edit them in a terminal.' }
+    }
+    target.path = real
     const { writeFile: wf, stat } = await import('fs/promises')
     try {
       try {

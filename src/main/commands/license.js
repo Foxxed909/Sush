@@ -36,7 +36,7 @@ export const unlock = {
   aliases: ['redeem'],
   async run(args) {
     const code = (args || []).join(' ').trim()
-    if (!code) return err('unlock: paste your code — e.g. unlock SUSH-PLUS-XXXXXXXX-XXXXXXXXXX')
+    if (!code) return err('unlock: paste your code — e.g. unlock SUSH-PLUS-…')
     const r = redeemCode(code)
     if (!r.ok) return err(`unlock: ${r.error || 'could not redeem that code.'}`)
     const label = r.tier.charAt(0).toUpperCase() + r.tier.slice(1)

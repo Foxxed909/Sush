@@ -2,13 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { sign } from '../src/main/license-secret.mjs'
-import { resolveStoredLicense, verifySignedCode } from '../src/main/license-core.mjs'
+import { generateKeyPairSync } from 'crypto'
+import { signLicense } from '../src/main/license-keys.mjs'
+import { resolveStoredLicense as resolveWith, verifySignedCode as verifyWith } from '../src/main/license-core.mjs'
 import { loadSushrc } from '../src/main/shell/sushrc.js'
 import { ScrollbackStore } from '../src/main/shell/scrollback.js'
 
+// A throwaway key pair: tests never touch the real signing key.
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+const verifySignedCode = (raw, now = Date.now()) => verifyWith(raw, now, publicKey)
+const resolveStoredLicense = (data, now = Date.now()) => resolveWith(data, now, publicKey)
+
 function codeFor(tier, nonce = 'ABCDEFGH', expiry = null) {
-  const signature = sign(tier, nonce, expiry)
+  const signature = signLicense(privateKey, tier, nonce, expiry)
   return expiry
     ? `SUSH-${tier.toUpperCase()}-${expiry}-${nonce}-${signature}`
     : `SUSH-${tier.toUpperCase()}-${nonce}-${signature}`
@@ -28,6 +34,32 @@ describe('signed license resolution', () => {
     const pro = codeFor('pro', 'BCDEFGHJ')
     expect(resolveStoredLicense({ tier: 'max', code: 'broken', previousCode: pro })).toEqual({ tier: 'pro', code: pro })
     expect(resolveStoredLicense({ tier: 'max', code: 'broken', previousCode: 'also-broken' })).toEqual({ tier: 'free' })
+  })
+
+  it('refuses codes signed by any other key, including the real app key path', () => {
+    const plus = codeFor('plus')
+    expect(verifySignedCode(plus).ok).toBe(true)
+    expect(verifyWith(plus).ok).toBe(false) // the shipped public key didn't sign it
+    const other = generateKeyPairSync('ed25519')
+    expect(verifyWith(plus, Date.now(), other.publicKey).ok).toBe(false)
+  })
+
+  it('binds tier and expiry to the signature', () => {
+    const plus = codeFor('plus', 'DEFGHJKM')
+    expect(verifySignedCode(plus.replace('SUSH-PLUS-', 'SUSH-MAX-')).ok).toBe(false)
+    const dated = codeFor('pro', 'EFGHJKMN', '20260101')
+    expect(verifySignedCode(dated.replace('20260101', '20991231')).ok).toBe(false)
+  })
+
+  it('refuses the retired HMAC format with an explanation', () => {
+    const r = verifySignedCode('SUSH-MAX-ABCDEFGH-0123456789')
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/old-style/)
+  })
+
+  it('accepts a code pasted with line breaks', () => {
+    const plus = codeFor('plus', 'FGHJKMNP')
+    expect(verifySignedCode(plus.slice(0, 40) + '\n' + plus.slice(40)).ok).toBe(true)
   })
 
   it('rejects impossible calendar dates instead of normalizing them', () => {

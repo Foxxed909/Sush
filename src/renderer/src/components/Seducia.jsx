@@ -46,10 +46,11 @@ const QUICK = [
   { label: 'Next steps', send: 'what should each agent do next?', icon: 'send', hint: 'Suggestions for the crew' }
 ]
 
-// Anything a model proposes that changes what runs (launch, run, close) waits
+// Anything a model proposes that changes what runs (launch, run, close, and a
+// prompt typed into a plain shell) waits
 // in a banner attached to the composer and needs a click (seduciaSafety):
 // model output can carry text an agent read from the web or a file.
-function ApprovalBanner({ items, onResolve }) {
+function ApprovalBanner({ items, onResolve, tabs }) {
   const goRef = useRef(onResolve)
   goRef.current = onResolve
   useEffect(() => {
@@ -66,12 +67,12 @@ function ApprovalBanner({ items, onResolve }) {
         <span>Seducia wants to</span>
       </div>
       {items.map(item => {
-        const d = describeGatedIntent(item.intent, { label: id => agentById(id)?.label || id })
+        const d = describeGatedIntent(item.intent, { label: id => agentById(id)?.label || id, tabs })
         const ids = item.intent.type === 'launch' ? [...new Set((item.intent.agents || []).map(a => a?.id).filter(id => agentById(id)))] : []
         return (
           <div key={item.key} className="sz-banner-item">
             <span className={`sz-banner-kind is-${item.intent.type}`}>
-              {ids.length ? ids.slice(0, 3).map(id => <ProviderLogo key={id} provider={id} size={12} />) : <Icon name={item.intent.type === 'run' ? 'terminal' : 'x'} size={12} />}
+              {ids.length ? ids.slice(0, 3).map(id => <ProviderLogo key={id} provider={id} size={12} />) : <Icon name={item.intent.type === 'run' || item.intent.type === 'prompt' ? 'terminal' : 'x'} size={12} />}
               {d.kind}
             </span>
             <span className={`sz-banner-what${d.mono ? ' is-mono' : ''}`}>{d.text}{d.detail ? <small>{d.detail}</small> : null}</span>
@@ -281,7 +282,7 @@ export default function Seducia({
     const pendingItems = (entry?.approvals || []).filter(a => !a.status)
     const rows = []
     for (const item of pendingItems) {
-      const d = describeGatedIntent(item.intent, { label: id => agentById(id)?.label || id })
+      const d = describeGatedIntent(item.intent, { label: id => agentById(id)?.label || id, tabs: scopedTabs })
       if (go) {
         const res = await applyIntent(item.intent)
         const row = activityRow(res) || { text: `${d.kind} ${d.text}`, icon: 'check', tone: 'done' }
@@ -293,7 +294,7 @@ export default function Seducia({
     setLog(prev => prev.map(e => e.id === entryId
       ? { ...e, approvals: e.approvals.map(a => ({ ...a, status: a.status || (go ? 'approved' : 'skipped') })), activity: [...(e.activity || []), ...rows] }
       : e))
-  }, [applyIntent, setLog])
+  }, [applyIntent, setLog, scopedTabs])
 
   const handleAI = useCallback(async (command) => {
     const streamer = getStreamer(settings)
@@ -332,10 +333,11 @@ export default function Seducia({
     const actions = abort.signal.aborted ? [] : parsedActions
 
     // Gated actions (launch, run, close) wait for a click; the rest apply now.
-    const gated = actions.filter(a => a && needsApproval(a))
+    const gateCtx = { tabs: scopedTabs }
+    const gated = actions.filter(a => a && needsApproval(a, gateCtx))
     const activity = []
     for (const act of actions) {
-      if (!act || needsApproval(act)) continue
+      if (!act || needsApproval(act, gateCtx)) continue
       const row = activityRow(await applyIntent(act))
       if (row && row.text !== displayText) activity.push(row)
     }
@@ -603,6 +605,7 @@ export default function Seducia({
               key={pending.id}
               items={pending.approvals.filter(a => !a.status)}
               onResolve={go => resolveApprovals(pending.id, go)}
+              tabs={scopedTabs}
             />
           )}
           <textarea

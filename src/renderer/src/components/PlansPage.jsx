@@ -284,7 +284,7 @@ export default function PlansPage({ accent, ent, onDismiss }) {
               value={code}
               onChange={e => setCode(e.target.value.toUpperCase())}
               onKeyDown={e => { if (e.key === 'Enter') redeem() }}
-              placeholder="SUSH-PLUS-XXXXXXXX-XXXXXXXXXX"
+              placeholder="Paste your SUSH-PLUS-… code"
               spellCheck={false}
               className="sush-mono"
               style={{ flex: 1, background: 'var(--surface-2)', border: '1px solid var(--border-2)', color: 'var(--text-2)', borderRadius: 10, padding: '9px 12px', fontSize: 12.5, outline: 'none', letterSpacing: 0.5 }}

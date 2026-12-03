@@ -18,6 +18,7 @@ import { newThread, selectThread } from './lib/seduciaThreads'
 import { agentById, MAX_SESSIONS, LOGIN_COMMANDS, exactResumeCommand } from './lib/agents'
 import { loadCrews, crewToAgents } from './lib/crews'
 import { runningTargets as seduciaTargets } from './lib/seducia'
+import { cleanPromptText } from './lib/seduciaSafety'
 import { accentVars, glassVars, rgba } from './lib/ui'
 import { useAgentActivity } from './hooks/useAgentActivity'
 import { useEntitlements } from './hooks/useEntitlements'
@@ -1504,7 +1505,8 @@ export default function App() {
 
   // Seducia "tell claude ..." -- type a prompt into every matching live agent.
   const sendAgentPrompt = useCallback(({ target, text, groupId }) => {
-    const body = String(text ?? '').trim()
+    // Seducia's text is model output: one printable line, then our own Enter.
+    const body = cleanPromptText(text)
     if (!body) return
     const matches = liveTargets(target, groupId)
     if (!matches.length) return

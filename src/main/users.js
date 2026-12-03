@@ -319,10 +319,33 @@ function doActivate(user, source = 'pin') {
 
 // Activate an identity (PIN-gated when the user has one). New PTYs spawned
 // after this point inherit the identity's environment.
-export function activateUser({ id, pin } = {}) {
+// Wrong-PIN throttle, per identity and in memory: after FREE_PIN_TRIES misses
+// each further try waits twice as long (2s, 4s … capped at 5 min). A 4-digit
+// PIN is only 10k guesses; this keeps the lock screen from being a free
+// guessing loop. (It isn't encryption: see the PIN warning in the UI.)
+const FREE_PIN_TRIES = 5
+const MAX_PIN_DELAY_MS = 5 * 60 * 1000
+const pinFailures = new Map() // userId -> { count, until }
+
+export function pinLockRemainingMs(id, now = Date.now()) {
+  const entry = pinFailures.get(id)
+  return entry ? Math.max(0, entry.until - now) : 0
+}
+
+export function activateUser({ id, pin } = {}, now = Date.now()) {
   const user = findUser(id)
   if (!user) return { ok: false, error: 'User not found' }
-  if (!verifyPin(user, pin)) return { ok: false, error: 'Wrong PIN' }
+  if (user.pinHash) {
+    const wait = pinLockRemainingMs(user.id, now)
+    if (wait > 0) return { ok: false, error: `Too many wrong PINs. Try again in ${Math.ceil(wait / 1000)}s.`, retryAfterMs: wait }
+    if (!verifyPin(user, pin)) {
+      const count = (pinFailures.get(user.id)?.count || 0) + 1
+      const delay = count > FREE_PIN_TRIES ? Math.min(MAX_PIN_DELAY_MS, 1000 * 2 ** (count - FREE_PIN_TRIES)) : 0
+      pinFailures.set(user.id, { count, until: now + delay })
+      return { ok: false, error: 'Wrong PIN', ...(delay ? { retryAfterMs: delay } : {}) }
+    }
+    pinFailures.delete(user.id)
+  }
   const activated = doActivate(user)
   return activated ? { ok: true, user: activated } : { ok: false, error: 'Could not save identity' }
 }

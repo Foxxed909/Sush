@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto'
-import { rand32, sign, TIERS } from './license-secret.mjs'
+import { rand32, signLicense, TIERS } from './license-keys.mjs'
 
 function validDateParts(year, month, day) {
   const date = new Date(Date.UTC(year, month - 1, day))
@@ -30,12 +30,15 @@ export function parseMintRequest(args = []) {
   return { ok: true, tier, count, expiry }
 }
 
-export function mintCodes(request, random = randomBytes) {
+// `privateKey`: the Ed25519 KeyObject from loadPrivateKey(). It lives outside
+// the repo; see tools/mint-code.mjs.
+export function mintCodes(request, privateKey, random = randomBytes) {
   if (!request?.ok) return []
+  if (!privateKey) throw new Error('mintCodes needs the Ed25519 signing key')
   const codes = []
   for (let i = 0; i < request.count; i++) {
     const nonce = rand32(8, random)
-    const signature = sign(request.tier, nonce, request.expiry)
+    const signature = signLicense(privateKey, request.tier, nonce, request.expiry)
     codes.push(request.expiry
       ? `SUSH-${request.tier.toUpperCase()}-${request.expiry}-${nonce}-${signature}`
       : `SUSH-${request.tier.toUpperCase()}-${nonce}-${signature}`)
