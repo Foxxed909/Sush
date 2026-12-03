@@ -177,7 +177,7 @@ export default function NightlyTopbar({
         <button className={`nightly-icon-btn${rightOpen ? ' is-active' : ''}`} onClick={onTogglePanel} title="Toggle current pane"><Icon name="panel" size={14} /></button>
         {onChannel && (
           <button className="shell-channel is-stable" onClick={() => onChannel('nightly')} title="You are on Sush Stable. Switch to Nightly to get new features first. Nothing restarts.">
-            Stable
+            Try Nightly
           </button>
         )}
         <span className="nightly-window-divider" />

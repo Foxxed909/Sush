@@ -154,7 +154,9 @@ export default function NightlyWorkspaceRail({
         </button>
         <div>
           <div className="nightly-brand-title">SUSH</div>
-          <div className="nightly-brand-subtitle">NIGHTLY</div>
+          {/* This rail only renders in the Stable channel (App: !nightlyShell);
+              the component name is historical. */}
+          <div className="nightly-brand-subtitle">STABLE</div>
         </div>
         <button className="nightly-icon-btn" onClick={onNewSession} title="New session">
           <Icon name="plus" size={14} />
