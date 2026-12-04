@@ -189,6 +189,17 @@ export default function AppearanceSection({ accent, settings, set }) {
   return (
     <Section id="Appearance" icon="palette" label="Appearance" accent={accent}>
       <Row>
+        <Label>Layout</Label>
+        <Segment
+          accent={accent}
+          value={settings.uiChannel === 'stable' ? 'stable' : 'nightly'}
+          options={[['nightly', 'Sush Nightly'], ['stable', 'Sush Stable']]}
+          onChange={(v) => set('uiChannel', v)}
+        />
+        <Hint>Sush Nightly has Chat, Code, Thread, Agents and the 3D Office, and gets new features first. Sush Stable is the calmer terminal-first layout. Switching never restarts a session.</Hint>
+      </Row>
+
+      <Row>
         <Label>Theme</Label>
         <div className="st-swatches" role="radiogroup" aria-label="Theme">
           {Object.values(allThemes()).map(t => {

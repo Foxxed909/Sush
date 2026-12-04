@@ -11,7 +11,7 @@ import { STATES } from '../../lib/agentActivity'
 import { workspaceLabel } from '../../lib/workspaces'
 import { SHELL_MODES, threadCentered } from '../../lib/shellModes'
 
-// Shell header, T3 Code style: where you are on the left, the mode
+// Nightly channel header, T3 Code style: where you are on the left, the mode
 // switcher in the middle, and the thread's tools (git, diff, terminal drawer)
 // on the right. Model/effort live in the composer, as in T3.
 export default function ShellHeader({
@@ -35,6 +35,7 @@ export default function ShellHeader({
   onOpenPane,
   onTogglePanel,
   onHunt,
+  onChannel,
   onNewSession,
   onNewInProject,
   onNewTerminal,

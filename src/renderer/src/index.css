@@ -646,7 +646,23 @@ p { text-wrap: pretty; }
    Project/thread navigation inspired by modern agent workbenches, while the
    existing Sush terminal + orchestration engine stays mounted underneath.
    ========================================================================== */
-
+.nightly-rail {
+  width: 248px;
+  min-width: 216px;
+  max-width: 290px;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  background: var(--surface-1);
+  border-right: 1px solid var(--border-1);
+}
+.nightly-rail-brand {
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 8px 0 12px;
+}
 .nightly-brand-mark {
   width: 24px; height: 24px; border-radius: 7px;
   border: 1px solid var(--border-2); background: var(--surface-2);
@@ -655,33 +671,112 @@ p { text-wrap: pretty; }
 .nightly-brand-mark span { width: 9px; height: 9px; border-radius: 3px; }
 .nightly-brand-title { font-size: 12.5px; font-weight: 650; letter-spacing: .2px; color: var(--text-1); line-height: 1; }
 .nightly-brand-subtitle { margin-top: 3px; font-size: 11px; font-weight: 500; color: var(--text-4); }
+.nightly-rail-brand > .nightly-icon-btn { margin-left: auto; }
 
+.nightly-rail-actions { padding: 4px 8px 6px; display: grid; gap: 1px; }
+.nightly-rail-actions button,
+.nightly-rail-footer button,
 .nightly-empty-project {
   width: 100%; height: 30px; border: 0; background: transparent; color: var(--text-3);
   display: flex; align-items: center; gap: 9px; padding: 0 8px;
   border-radius: 7px; font: 500 12.5px/1 var(--font-ui);
   cursor: pointer; text-align: left;
 }
+.nightly-rail-actions button:hover,
+.nightly-rail-footer button:hover,
 .nightly-empty-project:hover { background: rgba(255,255,255,0.04); color: var(--text-1); }
 .nightly-section-label {
   padding: 12px 16px 6px; color: var(--text-4); font-size: 11px; font-weight: 500;
 }
-
+.nightly-workspaces { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 10px; }
+.nightly-workspace { margin-bottom: 6px; }
+.nightly-workspace-head {
+  display: flex; align-items: center; gap: 8px; height: 30px;
+  padding: 0 8px; border-radius: 7px; color: var(--text-2);
+}
 .nightly-project-glyph {
   width: 18px; height: 18px; display: grid; place-items: center;
   border-radius: 5px; color: var(--text-4);
 }
+.nightly-workspace.is-active .nightly-project-glyph { color: var(--text-2); }
+.nightly-workspace-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; }
+.nightly-workspace-count {
+  font-size: 11px; color: var(--text-4); min-width: 14px; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.nightly-thread-list { display: grid; gap: 1px; padding: 1px 0 2px 0; }
+.nightly-thread-row {
+  position: relative; min-width: 0; width: 100%; height: 30px; display: flex; align-items: center;
+  border-radius: 7px; background: transparent; color: var(--text-3);
+}
+.nightly-thread-main {
+  min-width: 0; flex: 1; height: 100%; display: flex; align-items: center; gap: 9px;
+  padding: 0 8px 0 34px; border: 0; border-radius: 7px; background: transparent;
+  color: inherit; cursor: pointer; text-align: left;
+}
+.nightly-thread-row:hover { background: rgba(255,255,255,0.035); color: var(--text-1); }
+.nightly-thread-row.is-active { background: rgba(255,255,255,0.06); color: var(--text-1); }
+.nightly-thread-row.is-active::before {
+  content: ''; position: absolute; left: 14px; top: 8px; bottom: 8px; width: 2px;
+  border-radius: 2px; background: var(--accent);
+}
+.nightly-thread-close {
+  width: 22px; height: 22px; margin-right: 4px; display: none; place-items: center; flex-shrink: 0;
+  border: 0; border-radius: 6px; background: transparent; color: var(--text-4); cursor: pointer;
+}
+.nightly-thread-row:hover .nightly-thread-close,
+.nightly-thread-close:focus-visible { display: grid; }
+.nightly-thread-close:hover { background: rgba(255,255,255,.08); color: #ff8da0; }
+.nightly-thread-row:hover .nightly-thread-copy small { display: none; }
+.nightly-thread-rename {
+  min-width: 0; flex: 1; height: 24px; padding: 0 8px; border-radius: 6px; outline: none;
+  border: 1px solid var(--accent-a35); background: var(--surface-2); color: var(--text-1);
+  font: 500 12.5px/1 var(--font-ui);
+}
+.nightly-thread-main.is-editing { padding-right: 6px; cursor: default; }
+.nightly-workspace-row { position: relative; display: flex; align-items: center; }
+.nightly-workspace-row .nightly-workspace-head { flex: 1; min-width: 0; }
+.nightly-workspace-add {
+  position: absolute; right: 26px; width: 22px; height: 22px; display: none; place-items: center;
+  border: 0; border-radius: 6px; background: transparent; color: var(--text-4); cursor: pointer;
+}
+.nightly-workspace-row:hover .nightly-workspace-add,
+.nightly-workspace-add:focus-visible { display: grid; }
+.nightly-workspace-add:hover { background: rgba(255,255,255,.08); color: var(--text-1); }
+.nightly-thread-copy { min-width: 0; display: flex; flex: 1; align-items: center; gap: 8px; }
+.nightly-thread-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 500; }
+.nightly-thread-copy small { margin-left: auto; color: var(--text-4); font: 500 11.5px/1 var(--font-mono); text-transform: lowercase; }
+.nightly-thread-row.is-active .nightly-thread-copy small { color: var(--text-3); }
+.nightly-rail-footer { padding: 6px 8px 8px; border-top: 1px solid var(--border-1); display: grid; gap: 2px; }
 
-.nightly-crumbs { display: flex; align-items: center; min-width: 0; }
+.nightly-topbar {
+  position: relative; z-index: 1200; overflow: visible;
+  height: 46px; min-height: 46px; display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  align-items: center; gap: 12px; padding: 0 8px 0 10px;
+  border-bottom: 1px solid var(--border-1);
+  background: var(--surface-0);
+  -webkit-app-region: drag;
+  /* Shed by the topbar's own width: it depends on the rail and docked
+     inspector, not the viewport. */
+  container: nightly-topbar / inline-size;
+}
+.nightly-topbar.is-inspector-open { grid-template-columns: minmax(160px, 1fr) minmax(0, auto) minmax(max-content, 1fr); gap: 8px; }
+.nightly-topbar button { -webkit-app-region: no-drag; }
+.nightly-crumbs, .nightly-topbar-center, .nightly-topbar-actions { display: flex; align-items: center; min-width: 0; }
 .nightly-crumbs { gap: 6px; overflow: hidden; }
-.nightly-project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nightly-project-name, .nightly-thread-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nightly-project-name { color: var(--text-3); font-size: 12.5px; font-weight: 500; max-width: 160px; }
-
+.nightly-thread-name { color: var(--text-1); font-size: 12.5px; font-weight: 600; max-width: 220px; }
 .nightly-slash { color: var(--text-5); font-size: 12px; }
 .nightly-branch {
   display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; min-width: 0;
   color: var(--text-4); font: 500 11px/1 var(--font-mono); white-space: nowrap;
 }
+.nightly-topbar-center { justify-content: center; }
+.nightly-topbar-actions { gap: 2px; justify-content: flex-end; }
+.nightly-topbar.is-inspector-open .nightly-project-name { max-width: 110px; }
+.nightly-topbar.is-inspector-open .nightly-thread-name { max-width: 140px; }
 
 /* Session strip: one hairline container, segments split by dividers. It is
    one chip-row high; segments that do not fit wrap onto a hidden second line
@@ -714,7 +809,9 @@ p { text-wrap: pretty; }
 @container nightly-topbar (max-width: 1000px) {
   .nightly-branch { display: none; }
 }
-
+@container nightly-topbar (max-width: 760px) {
+  .nightly-topbar-center { display: none; }
+}
 .nightly-icon-btn {
   width: 29px; height: 29px; border: 1px solid transparent; background: transparent;
   color: var(--text-3); border-radius: 7px; display: inline-grid; place-items: center; cursor: pointer;
@@ -773,11 +870,20 @@ p { text-wrap: pretty; }
 }
 .nightly-send:disabled { background: rgba(255,255,255,.06); color: var(--text-5); cursor: default; }
 
+@media (max-width: 1040px) {
+  .nightly-topbar { grid-template-columns: minmax(180px, 1fr) auto; }
+  .nightly-topbar-center { display: none; }
+  .nightly-rail { width: 216px; }
+}
 @media (max-width: 760px) {
-
-  .nightly-section-label { display: none; }
-
-  .nightly-branch { display: none; }
+  .nightly-rail { width: 54px; min-width: 54px; }
+  .nightly-rail-brand > div, .nightly-rail-actions button span, .nightly-section-label,
+  .nightly-workspace-name, .nightly-workspace-count, .nightly-thread-list,
+  .nightly-rail-footer button:not(:hover) { display: none; }
+  .nightly-rail-actions button, .nightly-rail-footer button { justify-content: center; }
+  .nightly-workspace-head { justify-content: center; }
+  .nightly-topbar { grid-template-columns: 1fr auto; }
+  .nightly-thread-name, .nightly-branch { display: none; }
   .nightly-composer-hint { display: none; }
 }
 
@@ -879,8 +985,9 @@ p { text-wrap: pretty; }
 }
 
 /* Nightly profile menu ------------------------------------------------------ */
-
+.nightly-rail-footer { position: relative; display: grid; gap: 2px; }
 .nightly-profile-menu { position: relative; min-width: 0; }
+.nightly-rail-footer .nightly-profile-trigger,
 .nightly-profile-trigger {
   width: 100%; min-width: 0; height: 42px; display: flex; align-items: center; gap: 9px;
   padding: 0 8px; border: 0; border-radius: 8px; background: transparent; line-height: 1.25;
@@ -1007,6 +1114,50 @@ p { text-wrap: pretty; }
 .nightly-model-popover-actions button:disabled { opacity: .4; cursor: default; }
 
 /* Nightly workspace pane picker -------------------------------------------- */
+.nightly-pane-menu { position: relative; -webkit-app-region: no-drag; }
+.nightly-pane-popover {
+  position: absolute; z-index: 1350; top: calc(100% + 8px); right: 0; width: 258px;
+  padding: 5px; border: 1px solid var(--border-2); border-radius: 11px;
+  background: rgba(15,16,18,.985); box-shadow: 0 18px 48px rgba(0,0,0,.55);
+  backdrop-filter: blur(20px);
+}
+.nightly-pane-title {
+  height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px;
+  margin-bottom: 4px; border-bottom: 1px solid var(--border-1);
+  color: var(--text-4); font-size: 10.5px; font-weight: 650; letter-spacing: .75px;
+  text-transform: uppercase;
+}
+.nightly-pane-title small {
+  margin-left: auto; color: var(--text-5); font-size: 10px; letter-spacing: .55px;
+}
+.nightly-pane-popover > button {
+  width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text-2);
+  padding: 5px 7px; text-align: left; cursor: pointer;
+}
+.nightly-pane-popover > button:hover:not(:disabled) { background: rgba(255,255,255,.045); }
+.nightly-pane-popover > button:disabled { opacity: .48; cursor: default; }
+.nightly-pane-popover > button.is-active { background: var(--accent-a06); }
+.nightly-pane-icon {
+  width: 28px; height: 28px; flex-shrink: 0; display: grid; place-items: center;
+  border-radius: 7px; background: rgba(255,255,255,.035); color: var(--text-3);
+}
+.nightly-pane-copy { min-width: 0; flex: 1; }
+.nightly-pane-copy strong {
+  display: block; color: var(--text-2); font-size: 11.5px; font-weight: 600;
+}
+.nightly-pane-copy small {
+  display: block; margin-top: 1px; color: var(--text-5); font-size: 10px;
+}
+.nightly-pane-soon {
+  border: 1px solid var(--border-1); border-radius: 999px; padding: 2px 5px;
+  color: var(--text-5); font-size: 10px; font-weight: 650; text-transform: uppercase;
+  letter-spacing: .45px;
+}
+.nightly-pane-foot {
+  padding: 7px 8px 4px; margin-top: 3px; border-top: 1px solid var(--border-1);
+  color: var(--text-5); font-size: 10px; line-height: 1.4;
+}
 
 /* Nightly Context inspector -------------------------------------------------
    Cards hold separated facts (label above value, gaps not hairlines): the old
@@ -1110,6 +1261,21 @@ p { text-wrap: pretty; }
   color: var(--text-4); font-size: 11.5px; line-height: 1.55;
 }
 
+.nightly-pane-dock-switch {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+  margin: 5px 4px 7px; padding: 4px; border-radius: 8px;
+  background: rgba(255,255,255,.018); border: 1px solid var(--border-1);
+}
+.nightly-pane-dock-switch > button {
+  height: 27px; display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--text-4); font: inherit;
+  font-size: 10.5px; font-weight: 600; cursor: pointer;
+}
+.nightly-pane-dock-switch > button:hover { color: var(--text-2); background: rgba(255,255,255,.035); }
+.nightly-pane-dock-switch > button.is-active {
+  color: var(--accent); border-color: var(--accent-a22); background: var(--accent-a06);
+}
 .nightly-inspector.is-bottom {
   width: 100% !important;
   max-width: none !important;
@@ -1117,10 +1283,24 @@ p { text-wrap: pretty; }
 }
 
 /* Nightly project rail hierarchy ------------------------------------------- */
-
+.nightly-workspace-head {
+  width: 100%; border: 0; background: transparent; font: inherit;
+  text-align: left; cursor: pointer;
+}
+.nightly-workspace-head:hover { background: rgba(255,255,255,.035); }
 .nightly-project-state {
   width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
 }
+.nightly-workspace-chevron {
+  width: 14px; height: 18px; display: grid; place-items: center;
+  color: var(--text-4); flex-shrink: 0; opacity: 0; transition: opacity .12s ease, transform .14s ease;
+  transition: transform .14s ease;
+}
+.nightly-workspace-head:hover .nightly-workspace-chevron,
+.nightly-workspace-head:focus-visible .nightly-workspace-chevron,
+.nightly-workspace.is-collapsed .nightly-workspace-chevron { opacity: 1; }
+.nightly-workspace.is-collapsed .nightly-workspace-chevron { transform: rotate(-90deg); }
+.nightly-workspace.is-collapsed .nightly-workspace-head { margin-bottom: 1px; }
 
 /* Split / Grid pane headers ------------------------------------------------- */
 .nightly-tile-head {
@@ -1172,6 +1352,8 @@ p { text-wrap: pretty; }
 
 /* Keyboard focus: this chrome removed default outlines everywhere (inline
    outline:none, custom buttons) and had a single focus-visible rule. */
+.nightly-rail button:focus-visible,
+.nightly-topbar button:focus-visible,
 .nightly-inspector button:focus-visible,
 .nightly-composer button:focus-visible,
 .nightly-overview button:focus-visible,
@@ -1278,6 +1460,7 @@ p { text-wrap: pretty; }
 }
 .nightly-attention-act:hover { background: rgba(255,255,255,.06); }
 
+.nightly-thread-copy small.is-lineage { color: var(--text-3); font-family: var(--font-mono); }
 .nightly-context-lineage {
   display: grid; gap: 4px; padding: 10px 14px; border-top: 1px solid var(--border-1);
   color: var(--text-3); font-size: 12px;
@@ -1399,12 +1582,20 @@ p { text-wrap: pretty; }
 .shell-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
 .shell-header-actions .nightly-icon-btn:disabled { opacity: .35; cursor: default; background: transparent; border-color: transparent; }
 
+.shell-channel {
+  height: 22px; padding: 0 8px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--accent-a22); background: var(--accent-a06); color: var(--accent);
+  font: 700 10px/1 var(--font-ui); letter-spacing: .6px; text-transform: uppercase;
+  -webkit-app-region: no-drag;
+}
+.shell-channel.is-stable { border-color: var(--border-2); background: transparent; color: var(--text-3); }
+.shell-channel:hover { filter: brightness(1.15); }
 @container shell-header (max-width: 1240px) {
   .shell-git span, .shell-header .nightly-account-label, .shell-header-project { display: none; }
   .shell-git { padding: 0 7px; }
 }
 @container shell-header (max-width: 980px) {
-
+  .shell-channel { padding: 0 6px; letter-spacing: .2px; }
   .shell-pr, .shell-header .nightly-account-menu { display: none; }
   .shell-modes button { padding: 0 8px; }
 }
@@ -1413,6 +1604,8 @@ p { text-wrap: pretty; }
 }
 
 /* Terminal layer placement — one node, three placements. */
+.ts-edition { margin-left: 10px; font-size: 11px; letter-spacing: 0.02em; color: var(--text-3); white-space: nowrap; }
+.ts-edition b { font-weight: 600; color: var(--accent, var(--text-2)); }
 .shell-terminal-layer { position: absolute; inset: 0; }
 .shell-terminal-layer.is-hidden { visibility: hidden; pointer-events: none; }
 .shell-terminal-layer.is-drawer { border-top: 1px solid var(--border-2); background: var(--surface-0); z-index: 5; }
@@ -1870,7 +2063,7 @@ h2.shell-header-title { margin: 0; font-size: 13.5px; font-weight: 600; }
 
 .sush-t3 .nightly-inspector { border-left-color: var(--border-1) !important; border-top-color: var(--border-1) !important; background: var(--surface-1) !important; }
 .sush-t3 .shell-header .nightly-icon-btn.is-active { color: var(--text-1); background: var(--surface-3); border-color: var(--border-2); }
-
+.sush-t3 .shell-channel { border-color: var(--border-2); background: transparent; color: var(--text-3); font-family: var(--font-ui); font-size: 10.5px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .sush-t3 .shell-modes button.is-active svg { color: inherit; }
 .sush-t3 .shell-terminal-layer.is-drawer { border-top-color: var(--border-1); }
 .sush-t3 .shell-header { background: var(--surface-0); }
@@ -2990,7 +3183,16 @@ h2.shell-header-title { margin: 0; font-size: 13.5px; font-weight: 600; }
    a wash on Home (layered over any wallpaper, transparent elsewhere) and a
    pink/violet bloom at the top of the rail. */
 .sush-home { background-image: var(--wash); }
-
+.nightly-rail { position: relative; isolation: isolate; }
+.nightly-rail::before {
+  content: ''; position: absolute; left: -60px; top: -80px; width: 340px; height: 240px; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 22%, transparent), rgba(150,96,255,.1) 55%, transparent);
+}
+.nightly-topbar { box-shadow: inset 0 -1px 0 rgba(0,0,0,.3); }
+.nightly-topbar::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent 4%, color-mix(in srgb, var(--accent) 45%, transparent) 40%, rgba(160,110,255,.35) 68%, transparent 96%);
+}
 /* Onboarding aurora: pink from the top right, violet low left, accent bloom centre. */
 .onb-root::before, .onb-root::after { content: ''; position: absolute; pointer-events: none; z-index: 0; }
 .onb-root::before { right: -12%; top: -24%; width: 70vw; height: 70vh; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 24%, transparent), transparent 72%); }
@@ -3028,7 +3230,7 @@ button:disabled[style*="--accent"], .ag-new:disabled, .sush-btn:disabled {
 
 /* ── Tabular numerals on every live number ── */
 .ts-time, .ts-count, .ag-time, .ag-col-count, .ag-chip.is-mono, .mp-row-sub, .st-hint strong,
-.shell-header, .office-chip, .office-xp, .sush-lock-time, .onb-step-count,
+.shell-header, .nightly-topbar, .office-chip, .office-xp, .sush-lock-time, .onb-step-count,
 .sd-totals, .sd-no, [class*="usage"], [class*="Usage"], [class*="credit"], kbd { font-variant-numeric: tabular-nums; }
 /* Usage runway: guard tick on the meter and a quiet forecast. */
 .nightly-usage-bar { position: relative; }

@@ -42,6 +42,8 @@ import { isSensitiveCommand } from './lib/commandPrivacy'
 import { downloadText, stampedFileName } from './lib/download'
 import JsonViewer from './components/JsonViewer'
 import Icon from './components/Icons'
+import NightlyWorkspaceRail from './components/NightlyWorkspaceRail'
+import NightlyTopbar from './components/NightlyTopbar'
 import NightlyComposer from './components/NightlyComposer'
 import { buildAgentCommand, normalizeEffort, normalizeModel, normalizePermission, setProviderCapabilities, supportsResume } from './lib/nightlyModels'
 import { useNightlyProviderMeta } from './hooks/useNightlyProviderMeta'
@@ -675,13 +677,13 @@ export default function App() {
 
   const activeTab = tabs.find(t => t.id === activeId) ?? tabs[0] ?? { id: '', label: 'Shell', profileId: 'powershell' }
 
-  // ── Shell layout (modes, terminal drawer, Office zoom) ────────────────────
+  // ── Nightly shell (T3-style) vs Stable (Quiet Nights) ──────────────────────
   const {
-    currentShellMode, setShellMode, leaveCoveringMode,
+    uiChannel, nightlyShell, currentShellMode, setShellMode, leaveCoveringMode, setUiChannel,
     drawerOpen, toggleDrawer, drawerHeight, startDrawerDrag,
     officeFocus, setOfficeFocus, placement, threadInCenter, coverSurface
   } = useNightlyShell({
-    view, setView, tabs, tabsRef, activeTab,
+    settings, setSettings, view, setView, tabs, tabsRef, activeTab,
     shortcutsReady: identity.ready, blockingShortcutSurface
   })
 
@@ -822,8 +824,9 @@ export default function App() {
     if (wallpaperOnTerminals) return { ...base, xterm: { ...base.xterm, background: 'rgba(0,0,0,0)' } }
     // Nightly: terminals sit on the violet-tinted canvas; the theme keeps its
     // text and ANSI colours. Opaque, so the WebGL renderer stays on.
-    return { ...base, xterm: { ...base.xterm, background: NIGHTLY_CANVAS } }
-  }, [wallpaperOnTerminals])
+    if (nightlyShell) return { ...base, xterm: { ...base.xterm, background: NIGHTLY_CANVAS } }
+    return base
+  }, [wallpaperOnTerminals, nightlyShell])
 
   const zoomTimerRef = useRef(null)
   useEffect(() => {
@@ -2389,7 +2392,7 @@ export default function App() {
 
   return (
     <div
-      className={`sush-app-bg flex flex-col h-screen sush-t3${theme.ui.glass ? ' sush-glass-ui' : ''}${(reducedFx || terminalSaver) ? ' sush-lite' : ''}${terminalSaver ? ' sush-saver' : ''}${zenMode ? ' sush-focus-mode' : ''}${(settings.reduceMotion || ecoMode) ? ' sush-reduce-motion' : ''}${ecoMode ? ' sush-eco' : ''}`}
+      className={`sush-app-bg flex flex-col h-screen${nightlyShell ? ' sush-t3' : ''}${theme.ui.glass ? ' sush-glass-ui' : ''}${(reducedFx || terminalSaver) ? ' sush-lite' : ''}${terminalSaver ? ' sush-saver' : ''}${zenMode ? ' sush-focus-mode' : ''}${(settings.reduceMotion || ecoMode) ? ' sush-reduce-motion' : ''}${ecoMode ? ' sush-eco' : ''}`}
       style={{
         ...accentVars(accent),
         ...(theme.ui.glass ? glassVars(theme.ui) : {}),
@@ -2401,13 +2404,14 @@ export default function App() {
         // translucent surface (via !important) so the OS material shows.
         background: settings.bgImage
           ? `linear-gradient(rgba(2,3,5,${(settings.bgDim ?? 62) / 100}), rgba(2,3,5,${(settings.bgDim ?? 62) / 100})), url(${JSON.stringify(settings.bgImage)}) center / cover no-repeat fixed, ${theme.xterm.background}`
-          : 'var(--surface-0)'
+          : nightlyShell ? 'var(--surface-0)' : theme.xterm.background
       }}
     >
       <div className="flex flex-1 min-h-0">
-        {!zenMode && (
+        {!zenMode && nightlyShell && (
           <ShellSidebar
             onCloseProject={(key) => tabsRef.current.filter(t => workspaceKey(t) === key).forEach(t => closeTab(t.id))}
+            onChannel={setUiChannel}
             onOpenChat={(id) => { selectThread(id); setShellMode('chat') }}
             onNewChat={() => { newThread(); setShellMode('chat') }}
             chatOpen={coverSurface === 'chat'}
@@ -2446,9 +2450,43 @@ export default function App() {
             }}
           />
         )}
+        {!zenMode && !nightlyShell && (
+          <NightlyWorkspaceRail
+            tabs={tabs}
+            activeId={view === 'home' ? null : activeId}
+            accent={accent}
+            activity={agentStates}
+            onHome={() => { setHomeView('dashboard'); setView('home') }}
+            onOverview={() => setView('overview')}
+            onSelect={selectTab}
+            onNewSession={() => setShowLauncher(true)}
+            onHunt={() => setShowHunt(true)}
+            onSettings={() => setShowSettings(true)}
+            user={identity.currentUser}
+            onLock={identity.lock}
+            onSignOut={identity.signOut}
+            onManageUsers={() => setShowUserManager(true)}
+            onViewProfile={() => setShowProfile(true)}
+            onCloseSession={(id) => closeTab(id)}
+            onRenameSession={renameTab}
+            onDuplicateSession={duplicateTab}
+            onHandoffSession={(id) => setHandoffSource(id)}
+            onNewInProject={(cwd) => { setLauncherCwd(cwd || null); setShowLauncher(true) }}
+            onCloseProject={(key) => tabsRef.current.filter(t => workspaceKey(t) === key).forEach(t => closeTab(t.id))}
+            onOpenPane={(pane, tabId) => { if (tabId) selectTab(tabId); setRightTab(pane); setRightOpen(true) }}
+            pinnedProjects={pinnedProjects}
+            onTogglePin={togglePinnedProject}
+            status={{
+              online,
+              battery,
+              saverReason: ecoMode ? 'eco' : manualSaver ? 'saver' : quietHoursActive ? 'quiet' : autoSaverActive ? 'battery' : null,
+              showStats: settings.showSystemStats === true
+            }}
+          />
+        )}
 
         <div className="flex flex-col flex-1 min-w-0">
-          {!zenMode && (
+          {!zenMode && nightlyShell && (
             <ShellHeader guardPct={settings.usageGuardPct ?? 80}
               activeTab={view === 'home' || !tabs.length ? null : activeTab}
               accent={accent}
@@ -2478,6 +2516,7 @@ export default function App() {
               }}
               onTogglePanel={() => setRightOpen(prev => !prev)}
               onHunt={() => setShowHunt(true)}
+              onChannel={setUiChannel}
               onNewSession={() => setShowLauncher(true)}
               onNewInProject={(cwd) => { setLauncherCwd(cwd || null); setShowLauncher(true) }}
               onNewTerminal={() => openTab(profiles[0], { cwd: activeTab?.workspaceCwd || activeTab?.cwd || undefined })}
@@ -2493,6 +2532,49 @@ export default function App() {
               onLayoutSplit={() => { setGridMode(false); toggleWorkspaceSplit() }}
               onLayoutGrid={toggleWorkspaceGrid}
               onLayoutOverview={() => setView('overview')}
+            />
+          )}
+          {!zenMode && !nightlyShell && (
+            <NightlyTopbar
+              onChannel={setUiChannel}
+              attention={attention}
+              onAttentionFocus={selectTab}
+              onAttentionHandoff={(id) => performLimitHandoff(id)}
+              broadcast={broadcastMode}
+              onToggleBroadcast={() => setBroadcastMode(false)}
+              activeTab={view === 'home' ? null : activeTab}
+              tabs={tabs}
+              accent={accent}
+              activity={agentStates}
+              limited={!!agentLimits[activeId]}
+              guardTrip={guardTrip}
+              providerMeta={nightlyProviderMeta}
+              rightOpen={rightOpen}
+              onHome={() => { setHomeView('dashboard'); setView('home') }}
+              onHunt={() => setShowHunt(true)}
+              onMission={() => setView(prev => prev === 'overview' ? 'terminal' : 'overview')}
+              onSeducia={() => setSeduciaOpen(true)}
+              onSwitchAccount={(slotId) => activeId && switchToAccountAndResume(activeId, slotId)}
+              layoutMode={view === 'overview'
+                ? 'overview'
+                : gridMode
+                  ? 'grid'
+                  : splitId && activeWorkspaceTabs.some(t => t.id === splitId)
+                    ? 'split'
+                    : 'focus'}
+              canSplit={activeWorkspaceTabs.length > 1}
+              onLayoutFocus={() => { setGridMode(false); setSplitId(null); setView('terminal') }}
+              onLayoutSplit={() => { setGridMode(false); toggleWorkspaceSplit() }}
+              onLayoutGrid={toggleWorkspaceGrid}
+              onLayoutOverview={() => setView('overview')}
+              activePane={rightTab}
+              paneDock={paneDock}
+              onPaneDockChange={setPaneDock}
+              onOpenPane={(pane) => {
+                setRightTab(pane)
+                setRightOpen(true)
+              }}
+              onTogglePanel={() => setRightOpen(prev => !prev)}
             />
           )}
 
@@ -2823,7 +2905,7 @@ export default function App() {
 
           {view === 'terminal' && !zenMode && !coverSurface && (
             <NightlyComposer
-              variant="t3"
+              variant={nightlyShell ? 't3' : 'default'}
               onNewThread={({ agentId, model, effort, permission } = {}) => {
                 // T3: a different provider is a new thread in the same project.
                 const cwd = activeTab?.workspaceCwd || activeTab?.cwd || null
@@ -2884,7 +2966,7 @@ export default function App() {
                 ghNotifCount={ghNotifCount}
                 onManageUsers={() => setShowUserManager(true)}
                 nightly
-                t3
+                t3={nightlyShell}
                 dock="bottom"
                 style={{ width: '100%', height: bottomPaneHeight }}
               />
@@ -2923,7 +3005,7 @@ export default function App() {
               ghNotifCount={ghNotifCount}
               onManageUsers={() => setShowUserManager(true)}
               nightly
-              t3
+              t3={nightlyShell}
               dock="right"
               style={{ width: rightWidth }}
             />

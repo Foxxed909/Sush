@@ -1,6 +1,6 @@
 import React, { useId } from 'react'
 
-// Sidebar header art — ported from T3 Code's
+// Sidebar header art for the Nightly channel — ported from T3 Code's
 // SidebarStageBackdrop "nightly" sky (MIT, (c) 2026 T3 Tools Inc.): a night
 // gradient, a soft glow, a tiled star field and two blurred cloud banks,
 // masked so it fades into the sidebar instead of ending at a hard edge.

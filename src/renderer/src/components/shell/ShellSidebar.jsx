@@ -233,6 +233,7 @@ export default function ShellSidebar({
   onNewInProject,
   onCloseProject,
   onOpenPane,
+  onChannel,
   onOpenChat,
   onNewChat,
   chatOpen = false,
@@ -348,6 +349,7 @@ export default function ShellSidebar({
       <StageBackdrop />
       <div className="ts-stage">
         <TrafficLights />
+        <span className="ts-edition" title="You are on Sush Nightly">Sush <b>Nightly</b></span>
         <span className="ts-flex" />
         <button className="ts-icon" onClick={onNewSession} title="New thread (Ctrl+Shift+N)" aria-label="New thread">
           <Icon name="edit" size={15} />
@@ -483,6 +485,7 @@ export default function ShellSidebar({
           onSignOut={onSignOut}
           onManageUsers={onManageUsers}
           onViewProfile={onViewProfile}
+          onChannel={onChannel}
         />
       </div>
       {menu && <NightlyContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
