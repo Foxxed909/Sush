@@ -18,9 +18,8 @@ export const APP_CTRL_SHIFT = new Set(['n', 't', 'z', 'b', 'm', 's', 'g', 'd', '
 // Does the app own this keydown? (Used by the terminal to decide what NOT to
 // forward. Ctrl+Shift+C/V are deliberately absent — the terminal handles
 // copy/paste itself before consulting this.)
-// Nightly shell chords: Alt+1..5 switch mode, Ctrl+` toggles the terminal
-// drawer. Only app-owned while the Nightly channel is active, so Stable keeps
-// forwarding them to the PTY exactly as before.
+// Shell chords: Alt+1..5 switch mode, Ctrl+` toggles the terminal drawer.
+// Off until the shell mounts, so nothing is swallowed before it can act.
 let shellChords = false
 export function setShellChords(enabled) { shellChords = !!enabled }
 

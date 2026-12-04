@@ -231,8 +231,8 @@ export default function ShellSidebar({
   onDuplicateSession,
   onHandoffSession,
   onNewInProject,
+  onCloseProject,
   onOpenPane,
-  onChannel,
   onOpenChat,
   onNewChat,
   chatOpen = false,
@@ -273,6 +273,7 @@ export default function ShellSidebar({
   })
 
   const copyText = text => { if (text) window.sush?.copyText?.(text) }
+  const reveal = path => { if (path) window.sush?.openPath?.({ path }) }
   const threadMenu = tab => [
     { label: 'Rename', icon: 'edit', hint: 'Dbl-click', onSelect: () => setEditingId(tab.id) },
     { label: pinned.has(threadKey(tab)) ? 'Unpin' : 'Pin to top', icon: 'star', onSelect: () => togglePin(tab) },
@@ -283,6 +284,7 @@ export default function ShellSidebar({
     { label: 'Hand off…', icon: 'send', disabled: !tab.agentId || tab.agentId === 'shell', onSelect: () => onHandoffSession?.(tab.id) },
     { label: 'Open diff', icon: 'code', onSelect: () => { onSelect?.(tab.id); onOpenPane?.('changes', tab.id) } },
     { separator: true },
+    { label: 'Reveal folder', icon: 'folder', disabled: !(tab.cwd || tab.workspaceCwd), onSelect: () => reveal(tab.cwd || tab.workspaceCwd) },
     { label: 'Copy path', icon: 'file', onSelect: () => copyText(tab.cwd || tab.workspaceCwd) },
     { label: 'Copy thread ID', icon: 'hash', onSelect: () => copyText(tab.id) },
     { separator: true },
@@ -300,7 +302,18 @@ export default function ShellSidebar({
       saveSet(COLLAPSED_KEY, next); setCollapsed(next)
     } },
     { separator: true },
-    { label: 'Copy path', icon: 'file', onSelect: () => copyText(group.cwd) }
+    { label: 'Open Files', icon: 'folder', onSelect: () => onOpenPane?.('files', group.tabs?.[0]?.id) },
+    { label: 'Reveal folder', icon: 'folder', disabled: !group.cwd, onSelect: () => reveal(group.cwd) },
+    { label: 'Copy path', icon: 'file', onSelect: () => copyText(group.cwd) },
+    ...(onCloseProject && group.tabs?.length ? (() => {
+      const n = group.tabs.length
+      return [
+        { separator: true },
+        { label: `Close ${n} session${n === 1 ? '' : 's'}…`, icon: 'trash', danger: true,
+          confirm: `Close ${n === 1 ? 'the session' : `all ${n} sessions`} in ${group.label || 'this project'}? Running agents will be stopped.`,
+          onSelect: () => onCloseProject(group.key) }
+      ]
+    })() : [])
   ]
   const openProjectMenu = (event, group) => {
     event.preventDefault()
@@ -470,7 +483,6 @@ export default function ShellSidebar({
           onSignOut={onSignOut}
           onManageUsers={onManageUsers}
           onViewProfile={onViewProfile}
-          onChannel={onChannel}
         />
       </div>
       {menu && <NightlyContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}

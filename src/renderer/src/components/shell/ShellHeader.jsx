@@ -5,12 +5,13 @@ import Icon from '../Icons'
 import NightlyContextMenu from '../NightlyContextMenu'
 import NightlyAttention from '../NightlyAttention'
 import NightlyAccountMenu from '../NightlyAccountMenu'
+import NightlyLayoutMenu from '../NightlyLayoutMenu'
 import { agentById } from '../../lib/agents'
 import { STATES } from '../../lib/agentActivity'
 import { workspaceLabel } from '../../lib/workspaces'
 import { SHELL_MODES, threadCentered } from '../../lib/shellModes'
 
-// Nightly channel header, T3 Code style: where you are on the left, the mode
+// Shell header, T3 Code style: where you are on the left, the mode
 // switcher in the middle, and the thread's tools (git, diff, terminal drawer)
 // on the right. Model/effort live in the composer, as in T3.
 export default function ShellHeader({
@@ -34,12 +35,17 @@ export default function ShellHeader({
   onOpenPane,
   onTogglePanel,
   onHunt,
-  onChannel,
   onNewSession,
   onNewInProject,
   onNewTerminal,
   onDuplicate,
   onHome,
+  layoutMode = 'focus',
+  canSplit = false,
+  onLayoutFocus,
+  onLayoutSplit,
+  onLayoutGrid,
+  onLayoutOverview,
   guardPct = 80
 }) {
   const gitRoot = activeTab?.sessionRootCwd || activeTab?.workspaceCwd || activeTab?.cwd
@@ -131,6 +137,17 @@ export default function ShellHeader({
           />
         )}
         <NightlyAttention items={attention} onFocus={onAttentionFocus} onHandoff={onAttentionHandoff} />
+        {(mode === 'code' || mode === 'agents') && (
+          <NightlyLayoutMenu
+            accent={accent}
+            mode={layoutMode}
+            canSplit={canSplit}
+            onFocus={onLayoutFocus}
+            onSplit={onLayoutSplit}
+            onGrid={onLayoutGrid}
+            onOverview={onLayoutOverview}
+          />
+        )}
         <button className="shell-menu-btn" onClick={e => openMenuUnder(e, newItems())} title="New" aria-haspopup="menu">
           <Icon name="plus" size={13} /><Icon name="chevronDown" size={10} />
         </button>

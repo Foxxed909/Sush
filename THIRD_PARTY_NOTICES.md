@@ -2,7 +2,7 @@
 
 ## T3 Code
 
-The Nightly channel's thread sidebar, header, timeline ("Worked for" fold and
+The app shell's thread sidebar, header, timeline ("Worked for" fold and
 changed-files card), composer, right-panel tabs and diff panel follow the layout
 and behaviour of T3 Code (https://github.com/pingdotgg/t3code), used under the
 MIT License:

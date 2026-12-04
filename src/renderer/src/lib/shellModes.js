@@ -1,8 +1,8 @@
-// Nightly channel shell: the T3-style layout with top-level modes. Pure
-// helpers so the routing rules (which surface covers the terminals, where the
-// terminal layer sits) are unit-tested rather than buried in App.jsx.
-
-export const UI_CHANNELS = ['nightly', 'stable']
+// The app shell: the T3-style layout with top-level modes. (It used to be the
+// "Nightly" channel next to a separate Stable layout; Stable was retired in
+// Dec 2026.) Pure helpers so the routing rules (which surface covers the
+// terminals, where the terminal layer sits) are unit-tested rather than buried
+// in App.jsx.
 
 export const SHELL_MODES = [
   { id: 'chat', label: 'Chat', icon: 'sparkles', hint: 'Seducia — orchestrate agents in conversation' },
@@ -13,12 +13,6 @@ export const SHELL_MODES = [
 ]
 
 const MODE_IDS = new Set(SHELL_MODES.map(mode => mode.id))
-
-// Stable is the proven Quiet Nights shell; Nightly gets every change first and
-// is promoted to Stable once it has held up.
-export function normalizeChannel(value) {
-  return value === 'stable' ? 'stable' : 'nightly'
-}
 
 export function normalizeShellMode(value) {
   return MODE_IDS.has(value) && value !== 'agents' ? value : 'code'
@@ -42,9 +36,11 @@ export function threadCentered(tab) {
 // 'drawer' — docked under the Thread transcript
 // 'hidden' — covered by Chat / Agents / Office / Home, still mounted
 // 'monitor' — framed inside an Office desk's screen after you zoom into it
-export function terminalPlacement({ channel, mode, view, activeTab, drawerOpen, officeFocus = null }) {
-  if (normalizeChannel(channel) === 'stable') return 'full'
-  if (view === 'home' || view === 'overview') return 'full'
+export function terminalPlacement({ mode, view, activeTab, drawerOpen, officeFocus = null }) {
+  // Home draws over the canvas without its own backdrop: live terminals must
+  // not show through it (they stay mounted, only invisible).
+  if (view === 'home') return 'hidden'
+  if (view === 'overview') return 'full'
   if (mode === 'office' && officeFocus && activeTab?.id === officeFocus) return 'monitor'
   if (mode === 'chat' || mode === 'office') return 'hidden'
   if (mode === 'thread' && threadCentered(activeTab)) return drawerOpen ? 'drawer' : 'hidden'
