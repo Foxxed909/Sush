@@ -1,4 +1,5 @@
 import { createPtyLaunchGate } from './pty-launch-gate'
+import { createPtyOutputBatcher } from './pty-output-batcher'
 import { ipcMain, app, clipboard, Tray, Menu, nativeImage, powerMonitor } from 'electron'
 import { execFile, execFileSync, spawn } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, statSync, readdirSync } from 'fs'
@@ -969,6 +970,8 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
     // Locking the app unmounts xterm but deliberately leaves the identity's PTY
     // alive. Rehydrate the new xterm instance from the in-memory tail so unlock
     // does not produce a blank terminal or hide output produced while locked.
+    // Pending live output belongs before the restore banner, never after it.
+    existing.output.flush()
     const liveTail = scrollback?.tail(tabId, 6000)
     if (liveTail && mainWin && !mainWin.isDestroyed()) {
       mainWin.webContents.send('sush:pty-data', { tabId, data: buildRestoreBanner(liveTail) })
@@ -1124,6 +1127,11 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
   }
   session.restoreKey = restoreKey || null
   session.persistScrollback = !!persistScrollback
+  session.output = createPtyOutputBatcher(data => {
+    // Recheck the exact session at delayed delivery, not just at enqueue.
+    if (ptySessions.get(tabId) !== session || !mainWin || mainWin.isDestroyed()) return
+    mainWin.webContents.send('sush:pty-data', { tabId, data })
+  })
   ptySessions.set(tabId, session)
   const ctx = new ShellContext({ cwd: shellCwd, tabId, shellId: shell.id })
   ctx.aliases = { ...sushrc.alias }   // .sushrc aliases feed the smart-command bar
@@ -1166,12 +1174,17 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
     if (scrollback) scrollback.append(tabId, data)
     const nextCwd = parseCwdFromOsc7(data)
     if (nextCwd && nextCwd !== session.cwd) {
+      session.output.flush()
       session.cwd = nextCwd
       session.label = nextCwd.split(/[\\/]/).filter(Boolean).pop() || session.label
       contexts.get(tabId)?.setCwd(nextCwd)
       sendPtyState(mainWin, session)
     }
-    if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('sush:pty-data', { tabId, data })
+    if (mainWin && !mainWin.isDestroyed()) {
+      session.output.push(data)
+      // OSC7 marks prompt/cwd boundaries: preserve their immediate delivery.
+      if (nextCwd) session.output.flush()
+    } else session.output.discard()
     // Flush queued boot commands after this chunk (which holds the prompt) is
     // already on its way to the renderer.
     if (nextCwd && session.onFirstPrompt) session.onFirstPrompt()
@@ -1179,6 +1192,7 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
 
   proc.onExit(({ exitCode, signal }) => {
     if (ptySessions.get(tabId) !== session) return
+    session.output.flush()
     clearTimeout(session.bootTimer)
     session.status = 'exited'
     session.lastActiveAt = Date.now()
@@ -1212,6 +1226,7 @@ function closePtySession(tabId, { sync = false } = {}) {
   ptyLaunchGate.cancel(tabId)
   const session = ptySessions.get(tabId)
   if (!session) return
+  session.output.discard()
   if (scrollback) scrollback.persist(tabId)
   clearTabTimer(tabId)   // Bug fix: clean up any pending timer for this session
   ptySessions.delete(tabId)
@@ -1422,6 +1437,9 @@ export function registerIpcHandlers(win) {
   // ipcMain.handle throws on duplicate channel registration — guard the
   // re-entry path (macOS dock "activate" recreates the window) but keep the
   // bound window fresh so PTY events reach the new renderer.
+  // A recreated window restores its own history; old-window queues must not
+  // spill into it. Scrollback has already recorded the original chunks.
+  if (mainWin !== win) for (const session of ptySessions.values()) session.output.discard()
   mainWin = win
   if (handlersRegistered) return
   handlersRegistered = true
