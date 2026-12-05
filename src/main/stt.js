@@ -8,15 +8,8 @@ import { promisify } from 'util'
 import { getCredits, canSpend, consumeCredits } from './credits'
 import { resolveExecutable, shimSpawnSpec } from './exec'
 import { getActiveUser, getLegacyOwnerId, isLegacyOwnershipEstablished, listUsers } from './users'
-import {
-  atomicWriteJson,
-  migrateLegacyOnce,
-  migrationMarkerPath,
-  protectConfigKey,
-  readJsonObject,
-  resolveIdentityStorage,
-  safeStorageState
-} from './secure-storage'
+import { safeStorageState } from './secure-storage'
+import { createVoiceConfigStore } from './voice-config'
 
 const execFileAsync = promisify(execFile)
 
@@ -42,7 +35,6 @@ const execFileAsync = promisify(execFile)
 const PROVIDERS = ['openai', 'local']
 const DEFAULTS = { openai: { model: 'whisper-1' }, local: { model: 'base.en' } }
 
-const legacyFile = () => join(app.getPath('userData'), 'sush-stt.json')
 const emptyConfig = () => ({ provider: 'local', model: '', key: '', keyEnc: false, localBin: '', localModel: '' })
 
 // The optional managed install keeps local voice self-contained without
@@ -57,75 +49,20 @@ function managedLocalPaths() {
   }
 }
 
-function storageScope() {
-  const userData = app.getPath('userData')
-  return resolveIdentityStorage({
-    userData,
+const { load, save, decryptKey } = createVoiceConfigStore({
+  storage: safeStorage,
+  getContext: () => ({
+    userData: app.getPath('userData'),
     activeUser: getActiveUser(),
     users: listUsers(),
     legacyOwnerId: getLegacyOwnerId(),
-    legacyOwnershipEstablished: isLegacyOwnershipEstablished(),
-    fileName: 'sush-stt.json',
-    legacyPath: legacyFile()
-  })
-}
-
-// Keep a distinct in-memory config for every identity. A single module-level
-// object survived user switches and let the next profile use the prior
-// profile's transcription key.
-const caches = new Map()
-function load() {
-  const scope = storageScope()
-  if (!scope.ok) return scope
-  if (caches.has(scope.target)) return secureLoadedConfig(scope, caches.get(scope.target))
-
-  if (existsSync(scope.target)) {
-    try {
-      return secureLoadedConfig(scope, normalizeConfig(readJsonObject(scope.target)))
-    } catch {
-      return { ok: false, error: 'config-invalid' }
-    }
-  }
-
-  if (scope.kind === 'identity' && scope.ownsLegacy && existsSync(scope.legacyPath)) {
-    return migrateLegacyConfig(scope)
-  }
-  return secureLoadedConfig(scope, emptyConfig())
-}
-
-function migrateLegacyConfig(scope) {
-  const status = safeStorageState(safeStorage)
-  const migrated = migrateLegacyOnce({
-    marker: migrationMarkerPath(app.getPath('userData'), 'stt-config'),
-    identityId: scope.identityId,
-    target: scope.target,
-    transform: () => {
-      const protectedConfig = protectConfigKey(normalizeConfig(readJsonObject(scope.legacyPath)), safeStorage, status)
-      if (!protectedConfig.ok) throw new Error(protectedConfig.error)
-      return protectedConfig.config
-    }
-  })
-
-  if (!migrated.ok && migrated.error === 'legacy-claimed') {
-    return secureLoadedConfig(scope, emptyConfig())
-  }
-  if (!migrated.ok) return { ok: false, error: migrated.cause?.message || migrated.error }
-  caches.set(scope.target, migrated.value)
-  return { ok: true, config: migrated.value, target: scope.target, security: status }
-}
-
-function secureLoadedConfig(scope, config) {
-  const status = safeStorageState(safeStorage)
-  const protectedConfig = protectConfigKey(config, safeStorage, status)
-  if (!protectedConfig.ok) return { ok: false, error: protectedConfig.error }
-  try {
-    if (protectedConfig.changed) atomicWriteJson(scope.target, protectedConfig.config)
-  } catch {
-    return { ok: false, error: 'persist-failed' }
-  }
-  caches.set(scope.target, protectedConfig.config)
-  return { ok: true, config: protectedConfig.config, target: scope.target, security: status }
-}
+    legacyOwnershipEstablished: isLegacyOwnershipEstablished()
+  }),
+  fileName: 'sush-stt.json',
+  migrationName: 'stt-config',
+  emptyConfig,
+  normalizeConfig
+})
 
 function normalizeConfig(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('config-invalid')
@@ -137,12 +74,6 @@ function normalizeConfig(data) {
     localBin: typeof data.localBin === 'string' ? data.localBin.slice(0, 500) : '',
     localModel: typeof data.localModel === 'string' ? data.localModel.slice(0, 500) : ''
   }
-}
-
-function decryptKey(c) {
-  if (!c.key) return ''
-  if (!c.keyEnc) return c.key
-  try { return safeStorage.decryptString(Buffer.from(c.key, 'base64')) } catch { return '' }
 }
 
 function publicConfig(c, status = safeStorageState(safeStorage)) {
@@ -178,16 +109,8 @@ export function setSttConfig({ provider, model, apiKey, localBin, localModel } =
   if (model !== undefined) c.model = String(model || '').slice(0, 80)
   if (localBin !== undefined) c.localBin = String(localBin || '').trim().slice(0, 500)
   if (localModel !== undefined) c.localModel = String(localModel || '').trim().slice(0, 500)
-  if (apiKey !== undefined) {
-    const key = String(apiKey || '')
-    if (!key) { c.key = ''; c.keyEnc = false }
-    else if (loaded.security.secure) {
-      try { c.key = safeStorage.encryptString(key).toString('base64'); c.keyEnc = true } catch { return { ok: false, error: 'key-encryption-failed' } }
-    }
-    else { c.key = key; c.keyEnc = false }
-  }
-  try { atomicWriteJson(loaded.target, c) } catch { return { ok: false, error: 'persist-failed' } }
-  caches.set(loaded.target, c)
+  const saved = save(loaded, c, apiKey)
+  if (!saved.ok) return saved
   return { ok: true, ...publicConfig(c, loaded.security) }
 }
 

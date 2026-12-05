@@ -1,16 +1,7 @@
 import { app, safeStorage } from 'electron'
-import { join } from 'path'
-import { existsSync } from 'fs'
 import { getActiveUser, getLegacyOwnerId, isLegacyOwnershipEstablished, listUsers } from './users'
-import {
-  atomicWriteJson,
-  migrateLegacyOnce,
-  migrationMarkerPath,
-  protectConfigKey,
-  readJsonObject,
-  resolveIdentityStorage,
-  safeStorageState
-} from './secure-storage'
+import { safeStorageState } from './secure-storage'
+import { createVoiceConfigStore } from './voice-config'
 
 // Cloud text-to-speech for Seducia — the user's OWN OpenAI/ElevenLabs key, used
 // to swap the robotic system (Windows SAPI) voice for a real neural one.
@@ -27,75 +18,22 @@ const DEFAULTS = {
   elevenlabs: { model: 'eleven_turbo_v2_5', voice: '21m00Tcm4TlvDq8ikWAM' } // "Rachel"
 }
 
-const legacyFile = () => join(app.getPath('userData'), 'sush-tts.json')
 const emptyConfig = () => ({ provider: 'system', voice: '', model: '', key: '', keyEnc: false })
 
-function storageScope() {
-  const userData = app.getPath('userData')
-  return resolveIdentityStorage({
-    userData,
+const { load, save, decryptKey } = createVoiceConfigStore({
+  storage: safeStorage,
+  getContext: () => ({
+    userData: app.getPath('userData'),
     activeUser: getActiveUser(),
     users: listUsers(),
     legacyOwnerId: getLegacyOwnerId(),
-    legacyOwnershipEstablished: isLegacyOwnershipEstablished(),
-    fileName: 'sush-tts.json',
-    legacyPath: legacyFile()
-  })
-}
-
-const caches = new Map()
-function load() {
-  const scope = storageScope()
-  if (!scope.ok) return scope
-  if (caches.has(scope.target)) return secureLoadedConfig(scope, caches.get(scope.target))
-
-  if (existsSync(scope.target)) {
-    try {
-      return secureLoadedConfig(scope, normalizeConfig(readJsonObject(scope.target)))
-    } catch {
-      return { ok: false, error: 'config-invalid' }
-    }
-  }
-
-  if (scope.kind === 'identity' && scope.ownsLegacy && existsSync(scope.legacyPath)) {
-    return migrateLegacyConfig(scope)
-  }
-  return secureLoadedConfig(scope, emptyConfig())
-}
-
-function migrateLegacyConfig(scope) {
-  const status = safeStorageState(safeStorage)
-  const migrated = migrateLegacyOnce({
-    marker: migrationMarkerPath(app.getPath('userData'), 'tts-config'),
-    identityId: scope.identityId,
-    target: scope.target,
-    transform: () => {
-      const protectedConfig = protectConfigKey(normalizeConfig(readJsonObject(scope.legacyPath)), safeStorage, status)
-      if (!protectedConfig.ok) throw new Error(protectedConfig.error)
-      return protectedConfig.config
-    }
-  })
-
-  if (!migrated.ok && migrated.error === 'legacy-claimed') {
-    return secureLoadedConfig(scope, emptyConfig())
-  }
-  if (!migrated.ok) return { ok: false, error: migrated.cause?.message || migrated.error }
-  caches.set(scope.target, migrated.value)
-  return { ok: true, config: migrated.value, target: scope.target, security: status }
-}
-
-function secureLoadedConfig(scope, config) {
-  const status = safeStorageState(safeStorage)
-  const protectedConfig = protectConfigKey(config, safeStorage, status)
-  if (!protectedConfig.ok) return { ok: false, error: protectedConfig.error }
-  try {
-    if (protectedConfig.changed) atomicWriteJson(scope.target, protectedConfig.config)
-  } catch {
-    return { ok: false, error: 'persist-failed' }
-  }
-  caches.set(scope.target, protectedConfig.config)
-  return { ok: true, config: protectedConfig.config, target: scope.target, security: status }
-}
+    legacyOwnershipEstablished: isLegacyOwnershipEstablished()
+  }),
+  fileName: 'sush-tts.json',
+  migrationName: 'tts-config',
+  emptyConfig,
+  normalizeConfig
+})
 
 function normalizeConfig(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('config-invalid')
@@ -106,12 +44,6 @@ function normalizeConfig(data) {
     key: typeof data.key === 'string' ? data.key.slice(0, 4096) : '',
     keyEnc: data.keyEnc === true
   }
-}
-
-function decryptKey(c) {
-  if (!c.key) return ''
-  if (!c.keyEnc) return c.key
-  try { return safeStorage.decryptString(Buffer.from(c.key, 'base64')) } catch { return '' }
 }
 
 function publicConfig(c, status = safeStorageState(safeStorage)) {
@@ -141,16 +73,8 @@ export function setTtsConfig({ provider, voice, model, apiKey } = {}) {
   if (provider !== undefined) c.provider = PROVIDERS.includes(provider) ? provider : 'system'
   if (voice !== undefined) c.voice = String(voice || '').slice(0, 120)
   if (model !== undefined) c.model = String(model || '').slice(0, 80)
-  if (apiKey !== undefined) {
-    const key = String(apiKey || '')
-    if (!key) { c.key = ''; c.keyEnc = false }
-    else if (loaded.security.secure) {
-      try { c.key = safeStorage.encryptString(key).toString('base64'); c.keyEnc = true } catch { return { ok: false, error: 'key-encryption-failed' } }
-    }
-    else { c.key = key; c.keyEnc = false }
-  }
-  try { atomicWriteJson(loaded.target, c) } catch { return { ok: false, error: 'persist-failed' } }
-  caches.set(loaded.target, c)
+  const saved = save(loaded, c, apiKey)
+  if (!saved.ok) return saved
   return { ok: true, ...publicConfig(c, loaded.security) }
 }
 
