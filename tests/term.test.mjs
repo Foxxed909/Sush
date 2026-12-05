@@ -49,10 +49,18 @@ describe('Sush Terminal', () => {
   })
 
   it('parses CLI arguments', async () => {
-    const { parseArgs } = await import('../term/bin/sush.mjs')
+    const { parseArgs } = await import('../term/src/args.mjs')
     expect(parseArgs(['run', 'claude', '--model', 'opus', 'do', 'it'])).toMatchObject({ cmd: 'run', rest: ['claude', 'do', 'it'], model: 'opus' })
     expect(parseArgs(['--version'])).toMatchObject({ cmd: null, version: true })
     expect(parseArgs([])).toMatchObject({ cmd: null })
+  })
+
+  it('runs the real CLI entry point with native Node', async () => {
+    const { execFileSync } = await import('node:child_process')
+    const { fileURLToPath } = await import('node:url')
+    const entry = fileURLToPath(new URL('../term/bin/sush.mjs', import.meta.url))
+    const stdout = execFileSync(process.execPath, [entry, '--version'], { encoding: 'utf8', timeout: 5000 })
+    expect(stdout).toMatch(/^sush \d+\.\d+\.\d+/)
   })
 })
 
