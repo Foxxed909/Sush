@@ -26,6 +26,8 @@ import {
 import './office.css'
 import { threadCentered } from '../../lib/shellModes'
 import { playChime } from '../../lib/chime'
+import { createActiveFrameLoop, watchActivity } from '../../lib/activityScheduling'
+import { usePolling } from '../../hooks/usePolling'
 
 // Sush Office — a 3D pixel campus over the same live sessions as every other
 // view. One building per project folder; inside, a desk per agent whose
@@ -36,7 +38,7 @@ import { playChime } from '../../lib/chime'
 // Pixel look: the scene renders at 1/PIXEL resolution and is scaled up with
 // `image-rendering: pixelated`; all text is crisp DOM positioned on 3D anchors.
 // Battery: display-rate frames only while you move or the camera flies;
-// otherwise the loop wakes at the ambient rate, and stops when hidden.
+// otherwise the loop wakes at the ambient rate, and stops when hidden/asleep.
 
 const PIXEL = 2
 // Render modes: 'hd' is full-resolution 3D with real shadows and an orbit
@@ -213,9 +215,8 @@ export default function SushOffice({
     observer.observe(host)
     resize()
 
-    let raf = 0
-    let timer = 0
-    const kick = () => { if (!raf) { clearTimeout(timer); raf = requestAnimationFrame(frame) } }
+    const loop = createActiveFrameLoop(frame)
+    const kick = loop.kick
     engine.kick = kick
 
     const interact = (target = engine.nearest) => {
@@ -421,13 +422,13 @@ export default function SushOffice({
     }
 
     function frame(now) {
-      raf = 0
+      // Also guard against a visibility event that has not been delivered yet.
+      if (document.hidden || document.body.dataset.sleeping) return 250
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
-      const hidden = document.visibilityState !== 'visible'
       const layoutNow = engine.layout
       let busy = false
-      if (!hidden && layoutNow) {
+      if (layoutNow) {
         const live = liveRef.current
         // ── movement: eased velocity, keys or a click-to-walk goal ──
         let mx = 0
@@ -714,16 +715,22 @@ export default function SushOffice({
         }
         busy = busy || moving
       }
-      const wait = hidden ? 500 : busy || keys.size ? 0 : reduceMotion ? 250 : 1000 / (engine.fx ? FX_FPS : IDLE_FPS)
-      if (!wait) raf = requestAnimationFrame(frame)
-      else timer = setTimeout(() => { raf = requestAnimationFrame(frame) }, wait)
+      return busy || keys.size ? 0 : reduceMotion ? 250 : 1000 / (engine.fx ? FX_FPS : IDLE_FPS)
     }
-    raf = requestAnimationFrame(frame)
+    const unwatch = watchActivity(active => {
+      if (active) {
+        // The resumed frame should refresh monitors and use a fresh time base.
+        last = performance.now()
+        engine.dirty = true
+        engine.paintNow = true
+      } else keys.clear()
+      loop.setActive(active)
+    }, { requireFocus: false })
     host.focus()
 
     return () => {
-      cancelAnimationFrame(raf)
-      clearTimeout(timer)
+      unwatch()
+      loop.dispose()
       observer.disconnect()
       host.removeEventListener('keydown', onKeyDown)
       host.removeEventListener('keyup', onKeyUp)
@@ -1056,11 +1063,7 @@ export default function SushOffice({
   // Hover card: refresh the terminal line while it's open (the registry is
   // read directly, so this costs nothing when no card is showing).
   const [peekTick, setPeekTick] = useState(0)
-  useEffect(() => {
-    if (!peekId) return undefined
-    const id = setInterval(() => setPeekTick(n => n + 1), 1000)
-    return () => clearInterval(id)
-  }, [peekId])
+  usePolling(() => setPeekTick(n => n + 1), 1000, !!peekId)
   const peek = useMemo(
     () => (peekId ? deskPeek({ items: replies[peekId] ? [{ type: 'assistant', text: replies[peekId] }] : null, tail: terminalTail(peekId, 12) }) : null),
     [peekId, replies, peekTick]
