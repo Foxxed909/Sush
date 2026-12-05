@@ -28,7 +28,8 @@ export function pasteAndSubmit(tabId, text, sendEnter, { delayMs = 40, schedule 
   const term = terminals.get(tabId)
   if (!term || typeof term.paste !== 'function') return false
   term.paste(String(text))
-  schedule(() => sendEnter?.(), delayMs)
+  // The original terminal may have closed or been replaced before the timer.
+  schedule(() => { if (terminals.get(tabId) === term) sendEnter?.() }, delayMs)
   return true
 }
 

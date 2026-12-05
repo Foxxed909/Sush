@@ -14,13 +14,14 @@ describe('composer paste', () => {
     const paste = vi.fn()
     const enter = vi.fn()
     const later = []
-    registerTerminal('t1', { paste })
+    const term = { paste }
+    registerTerminal('t1', term)
     expect(pasteAndSubmit('t1', 'a\nb', enter, { schedule: fn => later.push(fn) })).toBe(true)
     expect(paste).toHaveBeenCalledWith('a\nb')
     expect(enter).not.toHaveBeenCalled()
     later[0]()
     expect(enter).toHaveBeenCalledTimes(1)
-    unregisterTerminal('t1', { paste })
+    unregisterTerminal('t1', term)
   })
 
   it('reports false when no terminal is mounted so the caller can fall back', () => {

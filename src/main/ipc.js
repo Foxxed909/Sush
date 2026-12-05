@@ -5,7 +5,7 @@ import { execFile, execFileSync, spawn } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, statSync, readdirSync } from 'fs'
 import { dirname, isAbsolute, join, parse, resolve } from 'path'
 import { promisify } from 'util'
-import { fileURLToPath } from 'url'
+import { createOsc7Parser } from './osc7'
 
 const execFileAsync = promisify(execFile)
 import { spawnPty } from './shell/spawn'
@@ -150,7 +150,6 @@ function gitOpts(cwd, extra = {}) {
 const threadRoots = new Map() // tabId -> { provider, roots } its PTY env points at
 let scrollback = null  // ScrollbackStore, initialized in registerIpcHandlers
 let identityRuntimeGeneration = 0
-const OSC7_CWD_PATTERN = /\x1b\]7;([^\x07\x1b]*)(?:\x07|\x1b\\)/g
 const SAFE_EXTERNAL_URL = /^https?:\/\//i
 
 function guardedFsTarget(raw, { blockHome = false } = {}) {
@@ -901,22 +900,6 @@ function deleteTask(cwd, id) {
   return writeTasks(cwd, current.tasks.filter(task => task.id !== wanted))
 }
 
-function parseCwdFromOsc7(data) {
-  let cwd = null
-  const text = String(data ?? '')
-  OSC7_CWD_PATTERN.lastIndex = 0
-  for (const match of text.matchAll(OSC7_CWD_PATTERN)) {
-    const value = match[1]
-    try {
-      cwd = fileURLToPath(value)
-    } catch {
-      try { cwd = decodeURIComponent(value.replace(/^file:\/+/, '')) } catch {}
-    }
-  }
-  OSC7_CWD_PATTERN.lastIndex = 0
-  return cwd
-}
-
 function sendPtyState(win, session) {
   if (!win || win.isDestroyed()) return
   win.webContents.send('sush:pty-state', {
@@ -1127,6 +1110,7 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
   }
   session.restoreKey = restoreKey || null
   session.persistScrollback = !!persistScrollback
+  const parseCwdFromOsc7 = createOsc7Parser()
   session.output = createPtyOutputBatcher(data => {
     // Recheck the exact session at delayed delivery, not just at enqueue.
     if (ptySessions.get(tabId) !== session || !mainWin || mainWin.isDestroyed()) return
@@ -1227,6 +1211,9 @@ function closePtySession(tabId, { sync = false } = {}) {
   const session = ptySessions.get(tabId)
   if (!session) return
   session.output.discard()
+  clearTimeout(session.bootTimer)
+  session.bootTimer = null
+  session.onFirstPrompt = null
   if (scrollback) scrollback.persist(tabId)
   clearTabTimer(tabId)   // Bug fix: clean up any pending timer for this session
   ptySessions.delete(tabId)
