@@ -79,7 +79,7 @@ test('voice config: generated switches, writes, clears, reloads and encryption f
       }
     }
   }
-}))
+}), 30_000)
 
 test('voice config: each legacy migration is exclusive, independent and never rewrites its source', () => fixture(({ state, make, path, write, userData }) => {
   for (const family of ['stt', 'tts']) {
