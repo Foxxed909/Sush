@@ -14,14 +14,13 @@ import { lineageTag } from '../../lib/lineage'
 import { workspaceKey, workspaceLabel } from '../../lib/workspaces'
 import { compactTimeLabel, rowStatus, sidebarTree, threadKey } from '../../lib/shellSidebar'
 import { readStoredArray } from '../../lib/storage'
+import { isSnoozed, setSnooze, snoozeOptions, toggleMark, useThreadMarks } from '../../lib/threadMarks'
 
 // Nightly thread sidebar, after T3 Code's Sidebar (MIT, (c) 2026 T3 Tools
 // Inc.): search + new thread, pinned threads, a Directory → sessions tree
 // (each project folds open/closed, peeks open on hover), a collapsible
 // Settled shelf, and an icon footer.
 
-const PINNED_KEY = 'sush-shell-pinned-threads'
-const SETTLED_KEY = 'sush-shell-settled-threads'
 const SHELF_KEY = 'sush-shell-settled-open'
 const COLLAPSED_KEY = 'sush-shell-collapsed-projects'
 
@@ -80,7 +79,7 @@ function RenameInput({ initial, onCommit, onCancel }) {
   )
 }
 
-function SessionRow({ tab, tabs, active, stateId, limited, pinned, settled, editing, now, showProject, onSelect, onMenu, onRename, onStopEditing, onUnpin }) {
+function SessionRow({ tab, tabs, active, stateId, limited, pinned, settled, snoozed, editing, now, showProject, onSelect, onMenu, onRename, onStopEditing, onUnpin }) {
   const agent = agentById(tab.agentId) || agentById('shell')
   const status = rowStatus(stateId, { limited })
   const lineage = lineageTag(tab, tabs, id => id)
@@ -133,6 +132,8 @@ function SessionRow({ tab, tabs, active, stateId, limited, pinned, settled, edit
         )}
         {status ? (
           <span className={`ts-status is-${status.tone}`} role="status">{status.label}</span>
+        ) : snoozed ? (
+          <span className="ts-time" title="Snoozed"><Icon name="moon" size={11} /></span>
         ) : (
           <span className="ts-time">{time}</span>
         )}
@@ -236,8 +237,8 @@ export default function ShellSidebar({
   onRenameRequestHandled
 }) {
   const chats = useSeduciaThreads()
-  const [pinned, setPinned] = useState(() => loadSet(PINNED_KEY))
-  const [settled, setSettled] = useState(() => loadSet(SETTLED_KEY))
+  const { pinned, settled, snoozed } = useThreadMarks()
+  const [snoozeShelfOpen, setSnoozeShelfOpen] = useState(false)
   const [shelfOpen, setShelfOpen] = useState(() => localStorage.getItem(SHELF_KEY) === '1')
   const [collapsed, setCollapsed] = useState(() => loadSet(COLLAPSED_KEY))
   const [query, setQuery] = useState('')
@@ -255,9 +256,17 @@ export default function ShellSidebar({
   usePolling(useCallback(() => setNow(Date.now()), []), 30000, true)
 
   const tree = useMemo(
-    () => sidebarTree(tabs, { activity, pinned, settled, query }),
-    [tabs, activity, pinned, settled, query]
+    () => sidebarTree(tabs, { activity, pinned, settled, snoozed, now, query }),
+    [tabs, activity, pinned, settled, snoozed, now, query]
   )
+  // A snooze ends for good once its thread needs you or its time is up.
+  useEffect(() => {
+    for (const tab of tabs) {
+      const key = threadKey(tab)
+      if (!(key in snoozed)) continue
+      if (!isSnoozed(snoozed, key, now) || ['waiting', 'error'].includes(activity[tab.id])) setSnooze(key, null)
+    }
+  }, [tabs, snoozed, activity, now])
   const branches = useProjectBranches(tabs)
 
   const toggleIn = (setter, key, storageKey) => setter(prev => {
@@ -266,8 +275,8 @@ export default function ShellSidebar({
     saveSet(storageKey, next)
     return next
   })
-  const togglePin = tab => toggleIn(setPinned, threadKey(tab), PINNED_KEY)
-  const toggleSettled = tab => toggleIn(setSettled, threadKey(tab), SETTLED_KEY)
+  const togglePin = tab => toggleMark('pinned', threadKey(tab))
+  const toggleSettled = tab => toggleMark('settled', threadKey(tab))
   const toggleProject = key => toggleIn(setCollapsed, key, COLLAPSED_KEY)
   const activeTab = tabs.find(t => t.id === activeId)
   const activeProject = activeTab ? workspaceKey(activeTab) : null
@@ -281,6 +290,9 @@ export default function ShellSidebar({
     { label: 'Rename', icon: 'edit', hint: 'Dbl-click', onSelect: () => setEditingId(tab.id) },
     { label: pinned.has(threadKey(tab)) ? 'Unpin' : 'Pin to top', icon: 'star', onSelect: () => togglePin(tab) },
     { label: settled.has(threadKey(tab)) ? 'Un-settle' : 'Settle', icon: 'check', onSelect: () => toggleSettled(tab) },
+    ...(threadKey(tab) in snoozed
+      ? [{ label: 'Wake', icon: 'moon', onSelect: () => setSnooze(threadKey(tab), null) }]
+      : snoozeOptions().map(o => ({ label: `Snooze ${o.label.toLowerCase()}`, icon: 'moon', onSelect: () => setSnooze(threadKey(tab), o.until) }))),
     { separator: true },
     { label: 'New thread in project', icon: 'plus', onSelect: () => onNewInProject?.(tab.workspaceCwd || tab.cwd) },
     { label: 'Duplicate', icon: 'copy', onSelect: () => onDuplicateSession?.(tab.id) },
@@ -311,7 +323,7 @@ export default function ShellSidebar({
     setMenu({ x: event.clientX, y: event.clientY, items: projectMenu(group) })
   }
 
-  const renderRow = (tab, { isSettled = false, showProject = false } = {}) => (
+  const renderRow = (tab, { isSettled = false, isSnoozed = false, showProject = false } = {}) => (
     <SessionRow
       key={tab.id}
       tab={tab}
@@ -323,6 +335,7 @@ export default function ShellSidebar({
       showProject={showProject}
       pinned={pinned.has(threadKey(tab))}
       settled={isSettled}
+      snoozed={isSnoozed}
       editing={editingId === tab.id}
       onSelect={id => onSelect?.(id)}
       onMenu={openMenu}
@@ -332,7 +345,7 @@ export default function ShellSidebar({
     />
   )
 
-  const empty = !tree.pinned.length && !tree.projects.length && !tree.settled.length
+  const empty = !tree.pinned.length && !tree.projects.length && !tree.snoozed.length && !tree.settled.length
 
   return (
     <aside className="ts-sidebar">
@@ -453,6 +466,19 @@ export default function ShellSidebar({
             </section>
           )
         })()}
+        {tree.snoozed.length > 0 && (
+          <div className="ts-shelf">
+            <button className="ts-shelf-head" onClick={() => setSnoozeShelfOpen(v => !v)} aria-expanded={snoozeShelfOpen}>
+              <span className="ts-chevron" aria-hidden><Icon name="chevronRight" size={12} /></span>
+              <span>Snoozed</span>
+              <span className="ts-flex" />
+              <span className="ts-count">{tree.snoozed.length}</span>
+            </button>
+            <div className={`ts-project-body${snoozeShelfOpen ? ' is-open' : ''}`}>
+              <ul className="ts-project-list" inert={snoozeShelfOpen ? undefined : ''}>{tree.snoozed.map(tab => renderRow(tab, { isSnoozed: true, showProject: true }))}</ul>
+            </div>
+          </div>
+        )}
         {tree.settled.length > 0 && (
           <div className="ts-shelf">
             <button className="ts-shelf-head" onClick={toggleShelf} aria-expanded={shelfOpen}>

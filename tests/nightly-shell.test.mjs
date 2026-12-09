@@ -223,6 +223,32 @@ describe('Thread sidebar', () => {
     expect(rowStatus('waiting')).toMatchObject({ label: 'Needs input' })
     expect(rowStatus('idle')).toBeNull()
   })
+
+  it('shelves snoozed threads until they need you or the snooze ends', async () => {
+    const { sidebarSections } = await import('../src/renderer/src/lib/shellSidebar.js')
+    const { isSnoozed, snoozeOptions } = await import('../src/renderer/src/lib/threadMarks.js')
+    const now = Date.now()
+    const tabs = [{ id: 'a', cwd: '/p', startedAt: now }, { id: 'b', cwd: '/p', startedAt: now - 1 }, { id: 'c', cwd: '/p', startedAt: now - 2 }]
+    const snoozed = { a: 0, b: now + 60000, c: now - 1 }
+    const s = sidebarSections(tabs, { snoozed, now })
+    expect(s.snoozed.map(t => t.id)).toEqual(['a', 'b'])
+    expect(s.active.map(t => t.id)).toEqual(['c'])
+    // A snoozed thread that needs you comes straight back.
+    expect(sidebarSections(tabs, { snoozed, now, activity: { a: 'waiting' } }).snoozed.map(t => t.id)).toEqual(['b'])
+    expect(isSnoozed(snoozed, 'c', now)).toBe(false)
+    expect(isSnoozed(snoozed, 'a', now)).toBe(true)
+    expect(snoozeOptions(now).at(-1)).toMatchObject({ id: 'needed', until: 0 })
+  })
+
+  it('finds the next thread that needs you, wrapping and skipping settled ones', async () => {
+    const { nextNeedingTab } = await import('../src/renderer/src/lib/shellSidebar.js')
+    const tabs = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd', status: 'exited' }]
+    const activity = { a: 'waiting', b: 'working', c: 'error', d: 'error' }
+    expect(nextNeedingTab(tabs, activity, 'a')?.id).toBe('c')
+    expect(nextNeedingTab(tabs, activity, 'c')?.id).toBe('a')
+    expect(nextNeedingTab(tabs, activity, 'b', new Set(['c']))?.id).toBe('a')
+    expect(nextNeedingTab(tabs, { a: 'waiting' }, 'a')).toBeNull()
+  })
 })
 
 describe('Unified diff parsing', () => {

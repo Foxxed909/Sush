@@ -1,6 +1,6 @@
 import { createPtyLaunchGate } from './pty-launch-gate'
 import { createPtyOutputBatcher } from './pty-output-batcher'
-import { ipcMain, app, clipboard, Tray, Menu, nativeImage, powerMonitor } from 'electron'
+import { ipcMain, app, clipboard, Tray, Menu, nativeImage, powerMonitor, powerSaveBlocker } from 'electron'
 import { execFile, execFileSync, spawn } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, statSync, readdirSync } from 'fs'
 import { dirname, isAbsolute, join, parse, resolve } from 'path'
@@ -1861,6 +1861,17 @@ export function registerIpcHandlers(win) {
     powerMonitor.on('on-battery', pushPower)
     powerMonitor.on('on-ac', pushPower)
   } catch {}
+
+  // Keep the machine from sleeping while agents work. The display may still
+  // sleep; only system suspension is blocked.
+  let awakeId = null
+  ipcMain.handle('sush:keep-awake', (_event, on) => {
+    try {
+      if (on && awakeId == null) awakeId = powerSaveBlocker.start('prevent-app-suspension')
+      else if (!on && awakeId != null) { powerSaveBlocker.stop(awakeId); awakeId = null }
+    } catch {}
+    return awakeId != null
+  })
 
   // ── Usage snapshot (the Usage settings panel) ─────────────────────────────
   // Cheap, spawn-free aggregate the Usage panel polls on a timer: per-CLI

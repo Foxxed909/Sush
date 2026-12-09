@@ -42,6 +42,8 @@ import { downloadText, stampedFileName } from './lib/download'
 import JsonViewer from './components/JsonViewer'
 import Icon from './components/Icons'
 import NightlyComposer from './components/NightlyComposer'
+import { nextNeedingTab, threadKey } from './lib/shellSidebar'
+import { setSnooze, toggleMark, useThreadMarks } from './lib/threadMarks'
 import { buildAgentCommand, normalizeEffort, normalizeModel, normalizePermission, setProviderCapabilities, supportsResume } from './lib/nightlyModels'
 import { useNightlyProviderMeta } from './hooks/useNightlyProviderMeta'
 import { useOfficeProgress } from './hooks/useOfficeProgress'
@@ -338,6 +340,18 @@ function loadSessionLayout(profiles) {
     const tab = makeTab(profiles[0])
     return { tabs: [tab], activeId: tab.id }
   }
+}
+
+// Pin, settle and snooze the active thread from the palette.
+function threadPaletteActions(tab, marks) {
+  if (!tab?.id) return []
+  const key = threadKey(tab)
+  const snoozed = key in marks.snoozed
+  return [
+    { id: 'act-thread-pin', label: marks.pinned.has(key) ? 'Unpin Thread' : 'Pin Thread', description: 'Keep the active thread at the top of the sidebar', icon: 'star', action: 'thread-pin' },
+    { id: 'act-thread-settle', label: marks.settled.has(key) ? 'Un-settle Thread' : 'Settle Thread', description: 'Move the active thread to the Settled shelf', icon: 'check', action: 'thread-settle' },
+    { id: 'act-thread-snooze', label: snoozed ? 'Wake Thread' : 'Snooze Thread', description: snoozed ? 'Bring the active thread back to its project' : 'Hide the active thread until it needs you', icon: 'moon', action: snoozed ? 'thread-wake' : 'thread-snooze' }
+  ]
 }
 
 export default function App() {
@@ -720,6 +734,15 @@ export default function App() {
 
   // Nightly workspace activity: live per-session state inferred from the PTY stream.
   const { states: agentStates, limits: agentLimits, summary: agentSummary } = useAgentActivity(tabs, { notify: settings.agentNotifications !== false && !ecoMode, powerSaver: terminalSaver })
+  // Keep the computer awake while an agent works. Release waits a minute so a
+  // brief pause between turns doesn't flap the OS power blocker.
+  const threadMarks = useThreadMarks()
+  const agentsWorking = settings.keepAwake !== false && tabs.some(t => t.agentId && t.agentId !== 'shell' && (agentStates[t.id] === 'working' || agentStates[t.id] === 'booting'))
+  useEffect(() => {
+    if (agentsWorking) { window.sush?.keepAwake?.(true); return }
+    const timer = setTimeout(() => window.sush?.keepAwake?.(false), 60000)
+    return () => clearTimeout(timer)
+  }, [agentsWorking])
   // Crew bridge: share sessions + usage with Sush Terminal, and show its
   // sessions on the Agents board.
   const terminalSessions = useCrewBridge({
@@ -2109,6 +2132,14 @@ export default function App() {
     else if (action === 'handoff') { if (activeIdRef.current) setHandoffSource(activeIdRef.current) }
     else if (action === 'rename') { if (activeIdRef.current) { setView('terminal'); setRenamingId(activeIdRef.current) } }
     else if (action === 'sushrc') setShowSushrc(true)
+    else if (action.startsWith('thread-')) {
+      const tab = tabsRef.current.find(t => t.id === activeIdRef.current)
+      const key = tab ? threadKey(tab) : null
+      if (action === 'thread-pin') toggleMark('pinned', key)
+      else if (action === 'thread-settle') toggleMark('settled', key)
+      else if (action === 'thread-wake') setSnooze(key, null)
+      else if (action === 'thread-snooze') setSnooze(key, 0)
+    }
     else if (action === 'export-output') exportSessionOutput()
     else if (action === 'export-md') exportSessionOutput(undefined, 'md')
     else if (action === 'copy-output') copySessionOutput()
@@ -2163,6 +2194,7 @@ export default function App() {
       { id: 'act-mission', label: 'Workspace Overview', description: 'Project and agent status (Ctrl+Shift+M)', icon: 'activity', action: 'mission' },
       { id: 'act-handoff', label: 'Hand Off Session', description: 'Pass this session\'s context to another', icon: 'send', action: 'handoff' },
       { id: 'act-rename', label: 'Rename Session', description: 'Rename the active session (F2)', icon: 'edit', action: 'rename' },
+      ...threadPaletteActions(tabs.find(t => t.id === activeId), threadMarks),
       { id: 'act-sushrc', label: 'Edit .sushrc Profile', description: 'Your shell-agnostic Sush profile', icon: 'fileText', action: 'sushrc' },
       { id: 'act-export', label: 'Export Session Output', description: 'Save this session\'s recent output as .txt', icon: 'fileText', action: 'export-output' },
       { id: 'act-export-md', label: 'Export Session as Markdown', description: 'Transcript with metadata + fenced output, ready for an issue or PR', icon: 'fileText', action: 'export-md' },
@@ -2236,7 +2268,7 @@ export default function App() {
       historyEntries.push({ id: `hist-${historyEntries.length}-${cmd}`, label: cmd, description: 'Recent command', icon: 'clock', run: cmd })
     }
     return [...base, ...crewEntries, ...snippetEntries, ...sessions, ...recents, ...historyEntries, ...themeEntries]
-  }, [tabs, themeId, recentSessions, snippets, commandHistory, settings])
+  }, [tabs, themeId, recentSessions, snippets, commandHistory, settings, activeId, threadMarks])
 
   // Power-user session shortcuts (v3.1):
   //   Ctrl+1..8  jump to session N      Ctrl+9            jump to last session
@@ -2772,6 +2804,10 @@ export default function App() {
               onOpenLauncher={() => setShowLauncher(true)}
               onChangeSessionModel={(next) => activeId ? restartSessionWithModel(activeId, next) : { ok: false }}
               hushSlotRef={setHushSlot}
+              onSendAndNext={() => {
+                const next = nextNeedingTab(tabs, agentStates, activeId, threadMarks.settled)
+                if (next) selectTab(next.id)
+              }}
               onSend={(text) => {
                 if (!activeTab) return
                 // Multi-line messages go in as one paste; a raw newline would

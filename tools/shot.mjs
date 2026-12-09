@@ -127,6 +127,7 @@ const stub = `
     creditsGet: async () => credits,
     claudeLimitsGet: async () => ({ ok: true, limits: { status: 'allowed', rateLimitType: '', resetsAt: now + 3600e3, sessionPct: 42, weekPct: 18, at: now } }),
     batteryStatus: async () => ({ ok: true, hasBattery: true, percent: 74, charging: false }),
+    keepAwake: async (on) => !!on,
     startPty: async ({ tabId, cwd, agentId, bootCommand }) => {
       startRequests.push({ tabId, cwd: cwd || null, agentId: agentId || null, bootCommand: bootCommand || null })
       setTimeout(() => {
@@ -570,6 +571,22 @@ await shot('12-fresh-start')
   await page.mouse.move(900, 500)
   await page.waitForTimeout(400)
   if (await otherHead.getAttribute('aria-expanded') !== 'true') throw new Error('Clicking a peeked project did not pin it open')
+  // Snooze a thread: it leaves its project for the Snoozed shelf, then wakes.
+  {
+    const otherRow = page.locator('.ts-project-group', { hasText: 'other-project' }).locator('.ts-row-surface').first()
+    await otherRow.click({ button: 'right' })
+    await page.locator('.nightly-ctx [role="menuitem"]', { hasText: 'Snooze until it needs me' }).click()
+    const shelf = page.locator('.ts-shelf-head', { hasText: 'Snoozed' })
+    await shelf.waitFor({ state: 'visible', timeout: 3000 })
+    if (await page.locator('.ts-project-group').count() !== 1) throw new Error('Snoozing did not take the thread out of its project')
+    await shelf.click()
+    await page.waitForTimeout(400)
+    await shot('n0c-sidebar-snoozed')
+    await page.locator('.ts-shelf .ts-row-surface').first().click({ button: 'right' })
+    await page.locator('.nightly-ctx [role="menuitem"]', { hasText: 'Wake' }).click()
+    await page.waitForTimeout(300)
+    if (await shelf.count()) throw new Error('Waking a snoozed thread did not bring it back')
+  }
   await page.keyboard.press('Control+1')
   await page.waitForTimeout(1400)
   const modeActive = async (label) => (await page.locator('.shell-modes button.is-active').getAttribute('data-mode')) === label.toLowerCase()

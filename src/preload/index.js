@@ -87,6 +87,7 @@ contextBridge.exposeInMainWorld('sush', {
     ipcRenderer.on('sush:power-changed', listener)
     return () => ipcRenderer.removeListener('sush:power-changed', listener)
   },
+  keepAwake: (on) => ipcRenderer.invoke('sush:keep-awake', !!on),
   getScrollback: (payload) => ipcRenderer.invoke('sush:get-scrollback', payload),
   huntSearch: (payload) => ipcRenderer.invoke('sush:hunt-search', payload),
   // Snippets (single ~/.sush/snippets.json store)
