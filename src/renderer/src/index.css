@@ -3571,3 +3571,29 @@ button.sorb:focus-visible .sorb-core { box-shadow: 0 0 0 3px #fff, 0 0 30px var(
 .shell-menu-badge { margin-left: -2px; }
 .ag-col-head svg, .ag-status svg, .ag-stat svg { flex-shrink: 0; }
 .ag-stat { display: inline-flex; align-items: center; gap: 5px; }
+
+/* ── Interface preferences (lib/uiPrefs.js) ─────────────────────────────── */
+:root[data-density="compact"] .sush-t3 .ts-row-surface { min-height: 24px; padding-block: 2px; }
+:root[data-density="compact"] .sush-t3 .ts-row-sub { display: none; }
+:root[data-density="spacious"] .sush-t3 .ts-row-surface { min-height: 34px; padding-block: 7px; }
+:root[data-density="spacious"] .nightly-ctx-item { padding-block: 8px; }
+:root[data-sidebar-detail="title"] .sush-t3 .ts-row-sub { display: none; }
+
+/* ── macOS: native lights and vibrancy ──────────────────────────────────── */
+.mac-lights.is-native { width: 52px; height: 12px; flex-shrink: 0; }
+:root.sush-material .sush-t3 .ts-sidebar { background: rgba(22, 20, 30, .55); }
+
+/* ── Motion: menus and new rows arrive, presses give way ─────────────────
+   macOS menus fade in from where they open; rows slide in once when added.
+   The motion policy (.sush-motion-reduced) keeps the fade, drops the travel. */
+@keyframes sush-menu-in { from { opacity: 0; transform: scale(var(--scale-enter)) translateY(calc(-3px * var(--travel))); } }
+@keyframes sush-row-in { from { opacity: 0; transform: translateX(calc(-6px * var(--travel))); } }
+.nightly-ctx { transform-origin: top left; animation: sush-menu-in var(--dur-quick) var(--ease-out) both; }
+.sush-t3:not(.sush-lite) .nightly-ctx {
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+}
+.sush-t3 .ts-row { animation: sush-row-in var(--dur-enter) var(--ease-out) both; }
+.sush-t3 :is(.ts-row-surface, .ts-icon, .nightly-send, .nightly-ctx-item) { transition: background-color var(--dur-quick) ease, color var(--dur-quick) ease, transform var(--dur-quick) var(--ease-out); }
+.sush-t3 :is(.ts-row-surface, .ts-icon, .nightly-send:not(:disabled), .nightly-ctx-item:not(:disabled)):active { transform: scale(.97); }
+.sush-reduce-motion .ts-row, .sush-reduce-motion .nightly-ctx { animation: none; }

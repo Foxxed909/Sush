@@ -94,12 +94,16 @@ function appIcon() {
 }
 
 function createWindow() {
+  // macOS gets the native window: real traffic lights inset into the
+  // sidebar header, and vibrancy when the user turns it on. Other platforms
+  // draw their own frame.
+  const mac = process.platform === 'darwin'
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
     minWidth: 600,
     minHeight: 400,
-    frame: false,
+    show: false,
     icon: appIcon(),
     backgroundColor: '#0d0d0d',
     webPreferences: {
@@ -107,10 +111,15 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      spellcheck: false,
       webviewTag: true // powers the in-app Browser panel
     },
-    titleBarStyle: 'hidden'
+    ...(mac
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 19 }, visualEffectState: 'followWindow' }
+      : { frame: false, titleBarStyle: 'hidden' })
   })
+  // Show on the first painted frame, so the window never flashes empty.
+  win.once('ready-to-show', () => win.show())
   const contentsId = win.webContents.id
   trustedRendererContents.add(contentsId)
   win.webContents.once('destroyed', () => trustedRendererContents.delete(contentsId))

@@ -1482,6 +1482,14 @@ export function registerIpcHandlers(win) {
   // thins its base canvas (sush-material class) so the material shows through.
   ipcMain.handle('sush:set-window-material', (event, material) => {
     const win = event.sender.getOwnerBrowserWindow()
+    if (win && process.platform === 'darwin') {
+      const on = material === 'vibrancy'
+      try {
+        win.setBackgroundColor(on ? '#00000000' : '#0d0d0d')
+        win.setVibrancy(on ? 'sidebar' : null)
+        return { ok: true, supported: true }
+      } catch { return { ok: false, supported: false } }
+    }
     if (!win || process.platform !== 'win32') return { ok: false, supported: false }
     const m = ['mica', 'acrylic', 'tabbed'].includes(material) ? material : 'none'
     try {

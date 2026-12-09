@@ -54,6 +54,7 @@ import ShellSidebar from './components/shell/ShellSidebar'
 import ProviderLogo from './components/ProviderLogo'
 import { useNightlyShell } from './hooks/useNightlyShell'
 import { applyMotionPolicy } from './lib/motionPolicy'
+import { applyUiPrefs } from './lib/uiPrefs'
 import Presence from './components/Presence'
 import { useCrewBridge } from './hooks/useCrewBridge'
 
@@ -398,6 +399,7 @@ export default function App() {
   useEffect(() => {
     applyMotionPolicy({ userReduce: !!settings.reduceMotion, eco: ecoMode, saver: effectiveSaver })
   }, [settings.reduceMotion, ecoMode, effectiveSaver])
+  useEffect(() => { applyUiPrefs(settings) }, [settings])
   const [showPalette, setShowPalette] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showUserManager, setShowUserManager] = useState(false)
@@ -871,8 +873,9 @@ export default function App() {
   // material shows through. Off (default) or with a wallpaper set, the canvas
   // stays fully painted. Must live with the other hooks — above the identity
   // gate's early returns — so hook order never changes between renders.
-  const materialActive = window.sush?.platform === 'win32' &&
-    ['mica', 'acrylic'].includes(settings.windowMaterial) && !settings.bgImage
+  const materialActive = !settings.bgImage && (
+    (window.sush?.platform === 'win32' && ['mica', 'acrylic'].includes(settings.windowMaterial)) ||
+    (window.sush?.platform === 'darwin' && settings.windowMaterial === 'vibrancy'))
   useEffect(() => {
     document.documentElement.classList.toggle('sush-material', !!materialActive)
     window.sush?.setWindowMaterial?.(materialActive ? settings.windowMaterial : 'none')

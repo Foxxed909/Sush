@@ -20,7 +20,8 @@ const appVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).
 const dist = join(root, 'out', 'renderer')
 const cliArgs = process.argv.slice(2)
 const plansOnly = cliArgs.includes('--plans-only')
-const explicitOutDir = cliArgs.find(arg => arg !== '--plans-only')
+const perfOnly = cliArgs.includes('--perf')
+const explicitOutDir = cliArgs.find(arg => !arg.startsWith('--'))
 const outDir = resolve(explicitOutDir || join(root, 'shots'))
 mkdirSync(outDir, { recursive: true })
 if (!existsSync(join(dist, 'index.html'))) {
@@ -338,6 +339,29 @@ await page.addInitScript(stub)
 // ReferenceError in selectTab shipped unnoticed.
 const pageErrors = []
 page.on('pageerror', e => { pageErrors.push(e.message); console.error('[pageerror]', e.message) })
+// --perf: cold-load the shell N times and report time to an interactive
+// sidebar, script cost and heap. A renderer-only number: Electron's own
+// process start is not in it.
+if (perfOnly) {
+  const runs = []
+  for (let i = 0; i < 7; i++) {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Network.clearBrowserCache')
+    await cdp.send('Performance.enable')
+    const t0 = Date.now()
+    await page.goto(url)
+    await page.locator('.ts-sidebar .ts-row').first().waitFor({ state: 'visible', timeout: 15000 })
+    const ready = Date.now() - t0
+    await page.waitForTimeout(1500)
+    const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value]))
+    const fcp = await page.evaluate(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime || 0)
+    runs.push({ ready, fcp, script: m.ScriptDuration * 1000, layout: m.LayoutDuration * 1000, heap: m.JSHeapUsedSize / 1048576, nodes: m.Nodes })
+    await cdp.detach()
+  }
+  const med = k => runs.map(r => r[k]).sort((a, b) => a - b)[runs.length >> 1]
+  console.log(JSON.stringify({ readyMs: med('ready'), fcpMs: Math.round(med('fcp')), scriptMs: Math.round(med('script')), layoutMs: Math.round(med('layout')), heapMB: +med('heap').toFixed(1), domNodes: med('nodes') }))
+  await browser.close(); server.close(); process.exit(pageErrors.length ? 1 : 0)
+}
 await page.goto(url, { waitUntil: 'networkidle' })
 await page.waitForTimeout(1800)
 

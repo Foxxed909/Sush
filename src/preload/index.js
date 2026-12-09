@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 
 contextBridge.exposeInMainWorld('sush', {
   // Host platform, so the renderer can gate platform-specific UI (Windows-only
@@ -88,6 +88,7 @@ contextBridge.exposeInMainWorld('sush', {
     return () => ipcRenderer.removeListener('sush:power-changed', listener)
   },
   keepAwake: (on) => ipcRenderer.invoke('sush:keep-awake', !!on),
+  setUiScale: (factor) => { const f = Number(factor); if (f >= 0.75 && f <= 1.5) webFrame.setZoomFactor(f) },
   getScrollback: (payload) => ipcRenderer.invoke('sush:get-scrollback', payload),
   huntSearch: (payload) => ipcRenderer.invoke('sush:hunt-search', payload),
   // Snippets (single ~/.sush/snippets.json store)
