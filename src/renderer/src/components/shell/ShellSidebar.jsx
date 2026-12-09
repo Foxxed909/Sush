@@ -18,7 +18,7 @@ import { readStoredArray } from '../../lib/storage'
 // Nightly thread sidebar, after T3 Code's Sidebar (MIT, (c) 2026 T3 Tools
 // Inc.): search + new thread, pinned threads, a Directory → sessions tree
 // (each project folds open/closed, peeks open on hover), a collapsible
-// Settled shelf, and an icon footer. Same actions as the Stable rail.
+// Settled shelf, and an icon footer.
 
 const PINNED_KEY = 'sush-shell-pinned-threads'
 const SETTLED_KEY = 'sush-shell-settled-threads'
@@ -228,7 +228,6 @@ export default function ShellSidebar({
   onHandoffSession,
   onNewInProject,
   onOpenPane,
-  onChannel,
   onOpenChat,
   onNewChat,
   chatOpen = false,
@@ -340,20 +339,13 @@ export default function ShellSidebar({
       <StageBackdrop />
       <div className="ts-stage">
         <TrafficLights />
-        {/* T3 Code's top-left: wordmark plus channel badge. The badge is the
-            Nightly/Stable switch; nothing restarts. */}
+        {/* T3 Code's top-left: wordmark plus channel badge. */}
         <div className="ts-brand-row">
           <button className="ts-brand" onClick={onHome} title="Home">
             <span className="ts-brand-mark" style={{ background: accent }} aria-hidden />
             <span className="ts-brand-word">Sush</span>
           </button>
-          <button
-            className="ts-brand-channel"
-            onClick={() => onChannel?.('stable')}
-            title="You're on Sush Nightly. Click to switch to Stable. Nothing restarts."
-          >
-            Nightly
-          </button>
+          <span className="ts-brand-channel">Nightly</span>
         </div>
         <span className="ts-flex" />
         <button className="ts-icon" onClick={onNewSession} title="New thread (Ctrl+Shift+N)" aria-label="New thread">
@@ -490,7 +482,6 @@ export default function ShellSidebar({
           onSignOut={onSignOut}
           onManageUsers={onManageUsers}
           onViewProfile={onViewProfile}
-          onChannel={onChannel}
         />
       </div>
       {menu && <NightlyContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}

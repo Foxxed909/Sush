@@ -14,7 +14,7 @@ import {
 // ModelPickerContent and CompactComposerControlsMenu (MIT, (c) 2026 T3 Tools
 // Inc.): a quiet "model ▾" control opening a provider rail + searchable model
 // list, and a "…" menu for reasoning. Changing the model of a live session
-// restarts its CLI and resumes the conversation (same as Stable); choosing
+// restarts its CLI and resumes the conversation; choosing
 // another provider starts a new thread instead of pretending to switch.
 
 const FAVORITES_KEY = 'sush-shell-model-favorites'

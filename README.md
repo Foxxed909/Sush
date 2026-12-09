@@ -77,8 +77,7 @@ AppImage (Linux) via `electron-builder`.
 ## Stable and Nightly builds
 
 `main` is the stable source; `sush-nightly` is the early-access source. Test
-changes on Nightly, then promote reviewed changes to `main`. The shell selector
-inside the app controls layout, not which release channel is installed.
+changes on Nightly, then promote reviewed changes to `main`.
 
 Build stable with `npm run package`, and Nightly with `npm run package:nightly`.
 Nightly uses a separate app ID, installer name and `Sush Nightly` user-data

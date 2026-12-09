@@ -12,9 +12,6 @@ export function officeState(tab, states = {}, limits = {}) {
   return states?.[tab.id] || 'idle'
 }
 
-// States that mean "a person should look at this".
-export const NEEDS_YOU = new Set(['waiting', 'limit', 'error'])
-
 // What a desk's hover card says the agent last did. A structured Thread reply
 // wins (it is the agent's own words); otherwise the last non-blank line of
 // the real terminal. Nothing is summarised or invented.

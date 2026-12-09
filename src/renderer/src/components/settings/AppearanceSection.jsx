@@ -189,16 +189,6 @@ export default function AppearanceSection({ accent, settings, set }) {
   return (
     <Section id="Appearance" icon="palette" label="Appearance" accent={accent}>
       <Row>
-        <Label>Interface channel</Label>
-        <Segment
-          value={settings.uiChannel === 'stable' ? 'stable' : 'nightly'}
-          options={[['nightly', 'Nightly'], ['stable', 'Stable']]}
-          onChange={(v) => set('uiChannel', v)}
-        />
-        <Hint>Nightly has Chat, Code, Thread, Agents and the 3D Office, and gets new features first. Stable is the calmer, proven layout. Switching never restarts a session.</Hint>
-      </Row>
-
-      <Row>
         <Label>Theme</Label>
         <div className="st-swatches" role="radiogroup" aria-label="Theme">
           {Object.values(allThemes()).map(t => {
@@ -238,16 +228,6 @@ export default function AppearanceSection({ accent, settings, set }) {
           <Hint>Lets the Windows 11 desktop tint show behind Sush, like macOS vibrancy — Mica is subtle and cheap, Acrylic is stronger and blurrier. Ignored if a wallpaper is set, and on Windows 10. Solid keeps the plain dark canvas.</Hint>
         </Row>
       )}
-
-      <Row>
-        <Label>Window controls (Stable shell)</Label>
-        <Segment
-          value={settings.trafficLightSide === 'left' ? 'left' : 'right'}
-          options={[['right', 'Right (Windows)'], ['left', 'Left (macOS)']]}
-          onChange={(v) => set('trafficLightSide', v)}
-        />
-        <Hint>Nightly always uses macOS traffic lights at the top left. This choice applies to the Stable shell.</Hint>
-      </Row>
 
       <Row>
         <Label>Window opacity</Label>

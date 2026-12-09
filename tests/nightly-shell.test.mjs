@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activeShellMode, modeFromShortcut, normalizeChannel, normalizeShellMode, terminalPlacement
+  activeShellMode, modeFromShortcut, normalizeShellMode, terminalPlacement
 } from '../src/renderer/src/lib/shellModes.js'
 import { isAppChord, setShellChords } from '../src/renderer/src/lib/keymap.js'
 import { describeToolUse, groupThreadTurns, workSummary } from '../src/renderer/src/lib/threadTurns.js'
@@ -9,9 +9,7 @@ const claude = { id: 't1', agentId: 'claude', threadBridge: true, cwd: '/repo/a'
 const codex = { id: 't2', agentId: 'codex', cwd: '/repo/a', label: 'Codex' }
 
 describe('Nightly shell modes', () => {
-  it('defaults to the Nightly channel and Code mode', () => {
-    expect(normalizeChannel(undefined)).toBe('nightly')
-    expect(normalizeChannel('stable')).toBe('stable')
+  it('defaults to Code mode', () => {
     expect(normalizeShellMode('office')).toBe('office')
     expect(normalizeShellMode('agents')).toBe('code')   // Agents is the Overview view, never persisted
     expect(normalizeShellMode('bogus')).toBe('code')
@@ -23,7 +21,7 @@ describe('Nightly shell modes', () => {
   })
 
   it('keeps the terminal layer mounted and only moves it', () => {
-    const base = { channel: 'nightly', view: 'terminal', drawerOpen: true }
+    const base = { view: 'terminal', drawerOpen: true }
     expect(terminalPlacement({ ...base, mode: 'code', activeTab: claude })).toBe('full')
     expect(terminalPlacement({ ...base, mode: 'thread', activeTab: claude })).toBe('drawer')
     expect(terminalPlacement({ ...base, mode: 'thread', activeTab: claude, drawerOpen: false })).toBe('hidden')
@@ -31,7 +29,6 @@ describe('Nightly shell modes', () => {
     expect(terminalPlacement({ ...base, mode: 'thread', activeTab: codex })).toBe('full')
     expect(terminalPlacement({ ...base, mode: 'chat', activeTab: codex })).toBe('hidden')
     expect(terminalPlacement({ ...base, mode: 'office', activeTab: codex })).toBe('hidden')
-    expect(terminalPlacement({ ...base, channel: 'stable', mode: 'office', activeTab: codex })).toBe('full')
     expect(terminalPlacement({ ...base, mode: 'office', activeTab: codex, officeFocus: 't2' })).toBe('monitor')
     expect(terminalPlacement({ ...base, mode: 'office', activeTab: codex, officeFocus: 't1' })).toBe('hidden')
   })

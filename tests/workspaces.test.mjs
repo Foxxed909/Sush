@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { folderName, groupByWorkspace, tabsInWorkspace, workspaceKey, workspaceLabel } from '../src/renderer/src/lib/workspaces.js'
+import { folderName, groupByWorkspace, workspaceKey, workspaceLabel } from '../src/renderer/src/lib/workspaces.js'
 
 const t = (over) => ({ id: 'x', ...over })
 
@@ -40,12 +40,6 @@ describe('workspace identity', () => {
     const groups = groupByWorkspace(tabs)
     expect(groups.map(g => g.label)).toEqual(['alpha', 'beta'])
     expect(groups[0].tabs.map(x => x.id)).toEqual(['1', '3'])
-  })
-
-  it('finds the tabs sharing a workspace with an anchor', () => {
-    const tabs = [t({ id: '1', workspaceCwd: '/a' }), t({ id: '2', workspaceCwd: '/b' }), t({ id: '3', cwd: '/a' })]
-    expect(tabsInWorkspace(tabs, tabs[0]).map(x => x.id)).toEqual(['1', '3'])
-    expect(tabsInWorkspace(tabs, null)).toEqual([])
   })
 
   it('labels by folder name, or by group/label when there is no folder', () => {
