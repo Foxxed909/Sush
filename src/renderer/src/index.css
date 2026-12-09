@@ -3604,3 +3604,16 @@ button.sorb:focus-visible .sorb-core { box-shadow: 0 0 0 3px #fff, 0 0 30px var(
 .popout-title { font: 600 12.5px/1 var(--font-ui); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .popout-note { margin-left: auto; font: 500 11px/1 var(--font-ui); color: var(--text-4); }
 .popout-body { position: relative; flex: 1; min-height: 0; }
+
+/* ── Settings > Tools (MCP servers) ─────────────────────────────────────── */
+.mcp-list { list-style: none; margin-top: 10px; display: grid; gap: 4px; }
+.mcp-row { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: var(--r-md); background: var(--surface-2, rgba(255,255,255,.03)); color: var(--text-3); }
+.mcp-name { font: 600 12.5px/1.2 var(--font-ui); color: var(--text-1); flex-shrink: 0; }
+.mcp-target { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-4); }
+.mcp-env { font: 600 10px/1 var(--font-ui); color: var(--text-3); padding: 3px 6px; border-radius: var(--r-pill); background: rgba(255,255,255,.05); }
+.mcp-remove { border: 0; background: none; color: var(--text-4); padding: 4px; border-radius: var(--r-sm); cursor: pointer; }
+.mcp-remove:hover:not(:disabled) { color: #ff8da0; background: rgba(255,83,112,.1); }
+.mcp-empty { margin-top: 10px; color: var(--text-4); font-size: 12px; }
+.mcp-import { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: 11.5px; color: var(--text-4); }
+.mcp-import button { border: 1px solid var(--border-2); background: none; color: var(--text-2); border-radius: var(--r-pill); padding: 3px 10px; font: 600 11px/1.4 var(--font-ui); cursor: pointer; }
+.mcp-import button:hover:not(:disabled) { color: var(--text-1); border-color: var(--accent); }

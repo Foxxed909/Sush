@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkS
 import { dirname, isAbsolute, join, parse, resolve } from 'path'
 import { promisify } from 'util'
 import { createOsc7Parser } from './osc7'
+import { mcpAddArgs, mcpRemoveArgs, readMcpServers } from './mcp-config'
 
 const execFileAsync = promisify(execFile)
 import { spawnPty } from './shell/spawn'
@@ -1924,6 +1925,29 @@ export function registerIpcHandlers(win) {
       disk
     }
   })
+
+  // ── MCP servers (Settings > Tools) ───────────────────────────────────────
+  // Read from each CLI's own config for the active user; changed only by
+  // running that CLI's `mcp add` / `mcp remove`.
+  const MCP_PROVIDERS = ['claude', 'codex']
+  ipcMain.handle('sush:mcp-list', () => {
+    const out = {}
+    for (const provider of MCP_PROVIDERS) {
+      const env = { ...process.env, ...activeUserEnv({ provider }) }
+      out[provider] = { installed: !!resolveExecutable(provider), servers: readMcpServers(provider, env) }
+    }
+    return { ok: true, providers: out }
+  })
+  const runMcp = async (provider, argv) => {
+    if (!MCP_PROVIDERS.includes(provider) || !argv) return { ok: false, error: 'Invalid server' }
+    const bin = resolveExecutable(provider)
+    if (!bin) return { ok: false, error: `${provider === 'claude' ? 'Claude Code' : 'Codex'} is not installed` }
+    const { error, timedOut, code, out } = await runBounded(bin, argv, activeUserEnv({ provider }), 30000, 4000)
+    if (error || timedOut || code !== 0) return { ok: false, error: error || (timedOut ? 'The CLI did not answer within 30s' : String(out || '').trim().slice(-400) || `Exited with ${code}`) }
+    return { ok: true }
+  }
+  ipcMain.handle('sush:mcp-add', (_event, { provider, server } = {}) => runMcp(provider, mcpAddArgs(provider, server || {})))
+  ipcMain.handle('sush:mcp-remove', (_event, { provider, name } = {}) => runMcp(provider, mcpRemoveArgs(provider, name)))
 
   // ── Usage snapshot (the Usage settings panel) ─────────────────────────────
   // Cheap, spawn-free aggregate the Usage panel polls on a timer: per-CLI

@@ -129,6 +129,10 @@ const stub = `
     claudeLimitsGet: async () => ({ ok: true, limits: { status: 'allowed', rateLimitType: '', resetsAt: now + 3600e3, sessionPct: 42, weekPct: 18, at: now } }),
     batteryStatus: async () => ({ ok: true, hasBattery: true, percent: 74, charging: false }),
     keepAwake: async (on) => !!on,
+    mcpList: async () => ({ ok: true, providers: {
+      claude: { installed: true, servers: [{ name: 'github', transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], url: null, envKeys: ['GITHUB_TOKEN'] }, { name: 'docs', transport: 'http', command: null, args: [], url: 'https://docs.example.dev/mcp', envKeys: [] }] },
+      codex: { installed: true, servers: [{ name: 'playwright', transport: 'stdio', command: 'npx', args: ['@playwright/mcp'], url: null, envKeys: [] }] }
+    } }),
     machineHealth: async () => ({ loadPerCore: 0.4, memFreePct: 41, disk: { freeGB: 3.2, freePct: 2 } }),
     startPty: async ({ tabId, cwd, agentId, bootCommand }) => {
       startRequests.push({ tabId, cwd: cwd || null, agentId: agentId || null, bootCommand: bootCommand || null })
@@ -474,7 +478,7 @@ await page.keyboard.press('Control+,')
 await page.locator('.st-root').waitFor({ state: 'visible', timeout: 5000 })
 await page.locator('.st-nav-item', { hasText: 'Profile & plan' }).click()
 await shot('06-settings')
-for (const [label, name] of [['Appearance', '06a-settings-appearance'], ['Terminal', '06b-settings-terminal'], ['Agents', '06c-settings-agents'], ['Performance', '06d-settings-performance'], ['Finance', '06f-settings-finance']]) {
+for (const [label, name] of [['Appearance', '06a-settings-appearance'], ['Terminal', '06b-settings-terminal'], ['Agents', '06c-settings-agents'], ['Performance', '06d-settings-performance'], ['Finance', '06f-settings-finance'], ['Tools (MCP)', '06g-settings-tools']]) {
   await page.locator('.st-nav-item', { hasText: label }).first().click()
   await page.waitForTimeout(250)
   if ((await page.locator('.st-section').count()) !== 1) throw new Error(`Settings page ${label} did not render alone`)
@@ -484,6 +488,16 @@ await page.locator('.st-search input').fill('wallpaper')
 await page.waitForTimeout(250)
 if (!(await page.locator('.st-row:visible').count())) throw new Error('Settings search found nothing for "wallpaper"')
 await shot('06e-settings-search')
+// Tools lists each agent's MCP servers and offers the other agent's.
+await page.locator('.st-search input').fill('')
+await page.locator('.st-nav-item', { hasText: 'Tools (MCP)' }).first().click()
+await page.locator('.mcp-row', { hasText: 'github' }).waitFor({ state: 'visible', timeout: 4000 })
+if (!(await page.locator('.mcp-import button', { hasText: 'playwright' }).count())) throw new Error('Tools does not offer servers from the other agent')
+// Interface preferences restyle the app through its tokens.
+await page.locator('.st-nav-item', { hasText: 'Appearance' }).first().click()
+await page.locator('.st-segment button', { hasText: 'Compact' }).click()
+if (await page.evaluate(() => document.documentElement.dataset.density) !== 'compact') throw new Error('Density preference did not apply')
+await page.locator('.st-segment button', { hasText: 'Comfortable' }).click()
 await page.locator('.st-search input').fill('')
 await page.locator('.st-nav-item', { hasText: 'Profile & plan' }).click()
 await page.keyboard.press('Escape')
