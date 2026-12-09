@@ -40,3 +40,13 @@ export function glassVars(ui) {
   if (ui?.glassOmni) out['--glass-omni'] = ui.glassOmni
   return out
 }
+
+// Token counts for compact chips: 950, 12.3k, 1.2m; "—" when unknown.
+export function compactTokens(value) {
+  if (value == null || value === '') return '—'
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0) return '—'
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}m`
+  if (n >= 1000) return `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k`
+  return String(Math.round(n))
+}

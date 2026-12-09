@@ -11,15 +11,7 @@ import NightlyPaneMenu from './NightlyPaneMenu'
 import NightlyAttention from './NightlyAttention'
 import { tabsInWorkspace, workspaceKey, workspaceLabel } from '../lib/workspaces'
 import { threadCentered } from '../lib/shellModes'
-
-function compactTokens(value) {
-  if (value == null || value === '') return '—'
-  const n = Number(value)
-  if (!Number.isFinite(n) || n < 0) return '—'
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}m`
-  if (n >= 1000) return `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k`
-  return String(Math.round(n))
-}
+import { compactTokens } from '../lib/ui'
 
 export default function NightlyTopbar({
   activeTab,

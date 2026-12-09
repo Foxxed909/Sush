@@ -13,6 +13,7 @@ import { agentById } from '../../lib/agents'
 import { lineageTag } from '../../lib/lineage'
 import { workspaceKey, workspaceLabel } from '../../lib/workspaces'
 import { compactTimeLabel, rowStatus, sidebarTree, threadKey } from '../../lib/shellSidebar'
+import { readStoredArray } from '../../lib/storage'
 
 // Nightly thread sidebar, after T3 Code's Sidebar (MIT, (c) 2026 T3 Tools
 // Inc.): search + new thread, pinned threads, a Directory → sessions tree
@@ -25,12 +26,7 @@ const SHELF_KEY = 'sush-shell-settled-open'
 const COLLAPSED_KEY = 'sush-shell-collapsed-projects'
 
 function loadSet(key) {
-  try {
-    const value = JSON.parse(localStorage.getItem(key) || '[]')
-    return new Set(Array.isArray(value) ? value.filter(Boolean) : [])
-  } catch {
-    return new Set()
-  }
+  return new Set(readStoredArray(key).filter(Boolean))
 }
 function saveSet(key, set) {
   try { localStorage.setItem(key, JSON.stringify([...set])) } catch {}

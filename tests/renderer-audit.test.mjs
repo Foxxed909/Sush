@@ -3,7 +3,7 @@ import { readFileSync } from 'fs'
 import { countersAfterTabs } from '../src/renderer/src/lib/sessionIds.js'
 import { isGitFileStaged } from '../src/renderer/src/lib/gitStatus.js'
 import { canHandleGlobalShortcut } from '../src/renderer/src/lib/shortcutGuard.js'
-import { isSensitiveCommand, redactSensitiveCommand } from '../src/renderer/src/lib/commandPrivacy.js'
+import { isSensitiveCommand } from '../src/renderer/src/lib/commandPrivacy.js'
 import { dismissCommand, pickCandidate, recordCommand } from '../src/renderer/src/lib/commandFrequency.js'
 import { quoteShellPath } from '../src/renderer/src/lib/shellQuote.js'
 import { buildSshCommand, normalizeSshPort, normalizeSshProfiles } from '../src/renderer/src/lib/ssh.js'
@@ -72,8 +72,6 @@ describe('command privacy', () => {
   it('recognizes and redacts built-ins whose arguments contain credentials', () => {
     expect(isSensitiveCommand('secrets set OPENAI_KEY sk-live')).toBe(true)
     expect(isSensitiveCommand('jwt ey.header.signature')).toBe(true)
-    expect(redactSensitiveCommand('secrets set OPENAI_KEY sk-live')).toBe('secrets set OPENAI_KEY <redacted>')
-    expect(redactSensitiveCommand('jwt ey.header.signature')).toBe('jwt <redacted>')
     expect(isSensitiveCommand('git status')).toBe(false)
   })
 

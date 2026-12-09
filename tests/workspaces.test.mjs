@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { folderName, groupByWorkspace, sameWorkspace, tabsInWorkspace, workspaceKey, workspaceLabel } from '../src/renderer/src/lib/workspaces.js'
+import { folderName, groupByWorkspace, tabsInWorkspace, workspaceKey, workspaceLabel } from '../src/renderer/src/lib/workspaces.js'
 
 const t = (over) => ({ id: 'x', ...over })
 
@@ -8,7 +8,6 @@ describe('workspace identity', () => {
     const a = t({ id: 'a', workspaceCwd: '/home/u/sush', cwd: '/home/u/sush/src/deep' })
     const b = t({ id: 'b', workspaceCwd: '/home/u/sush/', cwd: '/home/u/sush' })
     expect(workspaceKey(a)).toBe(workspaceKey(b))
-    expect(sameWorkspace(a, b)).toBe(true)
   })
 
   it('normalizes Windows case and trailing separators', () => {
@@ -16,7 +15,7 @@ describe('workspace identity', () => {
   })
 
   it('keeps distinct case-sensitive POSIX folders separate and recognizes the root', () => {
-    expect(sameWorkspace(t({ cwd: '/work/App' }), t({ cwd: '/work/app' }))).toBe(false)
+    expect(workspaceKey(t({ cwd: '/work/App' }))).not.toBe(workspaceKey(t({ cwd: '/work/app' })))
     expect(workspaceKey(t({ cwd: '/' }))).toBe('cwd:/')
     expect(workspaceKey(t({ cwd: 'C:/Work/Sush/' }))).toBe(workspaceKey(t({ cwd: 'c:\\work\\sush' })))
   })

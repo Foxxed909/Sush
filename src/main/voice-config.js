@@ -75,3 +75,6 @@ export function createVoiceConfigStore({ storage, getContext, fileName, migratio
 
   return { load, save, decryptKey }
 }
+
+// A failed request's body, for error messages; '' if it cannot be read.
+export async function safeText(res) { try { return await res.text() } catch { return '' } }

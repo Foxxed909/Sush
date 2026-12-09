@@ -8,15 +8,7 @@ import { useThreadFeed } from '../hooks/useThreadFeed'
 import { latestContextTokens } from '../lib/threadTurns'
 import { useGitBranch } from '../hooks/useGitBranch'
 import { workspaceLabel } from '../lib/workspaces'
-
-function compactTokens(value) {
-  if (value == null || value === '') return '—'
-  const n = Number(value)
-  if (!Number.isFinite(n) || n < 0) return '—'
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}m`
-  if (n >= 1000) return `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k`
-  return String(Math.round(n))
-}
+import { compactTokens } from '../lib/ui'
 
 // variant="t3": the Nightly shell's composer, after T3 Code's ChatComposer
 // (MIT, (c) 2026 T3 Tools Inc.) — one card, round send, and a branch toolbar

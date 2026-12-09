@@ -7,6 +7,7 @@ import NightlyContextMenu from './NightlyContextMenu'
 import NightlyStatusStrip from './NightlyStatusStrip'
 import { lineageTag, lineageOf } from '../lib/lineage'
 import { groupByWorkspace, normalizePathKey, workspaceKey } from '../lib/workspaces'
+import { readStoredArray } from '../lib/storage'
 
 const WORKSPACE_STATE_ORDER = ['error', 'waiting', 'working', 'booting', 'idle', 'done']
 
@@ -21,12 +22,7 @@ function workspaceState(workspace, activity) {
 }
 
 function loadCollapsedProjects() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('sush-nightly-collapsed-projects') || '[]')
-    return new Set(Array.isArray(saved) ? saved.filter(Boolean) : [])
-  } catch {
-    return new Set()
-  }
+  return new Set(readStoredArray('sush-nightly-collapsed-projects').filter(Boolean))
 }
 
 function RenameField({ initial, state, onCommit, onCancel }) {

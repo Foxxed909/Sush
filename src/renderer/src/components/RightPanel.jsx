@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Icon from './Icons'
+import { readStoredArray } from '../lib/storage'
 import Seducia from './Seducia'
 import Browser from './Browser'
 import GitHubTab from './GitHubTab'
@@ -340,12 +341,8 @@ const T3_OPEN_KEY = 'sush-shell-open-panels'
 const T3_LABEL = { changes: 'Diff' }
 
 function loadOpenPanels() {
-  try {
-    const value = JSON.parse(localStorage.getItem(T3_OPEN_KEY) || '[]')
-    return Array.isArray(value) && value.length ? value : ['changes']
-  } catch {
-    return ['changes']
-  }
+  const value = readStoredArray(T3_OPEN_KEY)
+  return value.length ? value : ['changes']
 }
 
 function T3TabStrip({ tab, onTab, onClose, hiddenTabs = [] }) {

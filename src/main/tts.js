@@ -1,7 +1,7 @@
 import { app, safeStorage } from 'electron'
 import { getActiveUser, getLegacyOwnerId, isLegacyOwnershipEstablished, listUsers } from './users'
 import { safeStorageState } from './secure-storage'
-import { createVoiceConfigStore } from './voice-config'
+import { createVoiceConfigStore, safeText } from './voice-config'
 
 // Cloud text-to-speech for Seducia — the user's OWN OpenAI/ElevenLabs key, used
 // to swap the robotic system (Windows SAPI) voice for a real neural one.
@@ -131,4 +131,3 @@ async function elevenTts(text, key, c) {
 }
 
 function clampSpeed(r) { const n = Number(r); return n >= 0.25 && n <= 4 ? n : 1.0 }
-async function safeText(res) { try { return await res.text() } catch { return '' } }

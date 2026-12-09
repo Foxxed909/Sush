@@ -13,7 +13,7 @@ import { LATEST_VERSION } from './lib/changelog'
 import { useIdentity } from './hooks/useIdentity'
 import { usePolling } from './hooks/usePolling'
 import { allThemes, getTheme } from './themes'
-import { parseStoredObject } from './lib/storage'
+import { parseStoredObject, readStoredArray } from './lib/storage'
 import { newThread, selectThread } from './lib/seduciaThreads'
 import { agentById, MAX_SESSIONS, LOGIN_COMMANDS, exactResumeCommand } from './lib/agents'
 import { loadCrews, crewToAgents } from './lib/crews'
@@ -123,29 +123,16 @@ const NIGHTLY_CANVAS = '#0c0a12'
 const MAX_RECENT_SESSIONS = 8
 
 function loadCommandHistory() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(COMMAND_HISTORY_KEY) ?? '[]')
-    return Array.isArray(saved)
-      ? saved.filter(x => typeof x === 'string' && !isSensitiveCommand(x)).slice(-500)
-      : []
-  } catch {
-    return []
-  }
+  return readStoredArray(COMMAND_HISTORY_KEY).filter(x => typeof x === 'string' && !isSensitiveCommand(x)).slice(-500)
 }
 
 function loadPinnedProjects() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(PINNED_PROJECTS_KEY) ?? '[]')
-    return Array.isArray(saved) ? saved.filter(p => p && p.cwd) : []
-  } catch {
-    return []
-  }
+  return readStoredArray(PINNED_PROJECTS_KEY).filter(p => p && p.cwd)
 }
 
 function loadNightlyWorkspaceUi() {
   try {
-    const saved = JSON.parse(localStorage.getItem(NIGHTLY_WORKSPACE_UI_KEY) ?? '{}')
-    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}
+    return parseStoredObject(localStorage.getItem(NIGHTLY_WORKSPACE_UI_KEY))
   } catch {
     return {}
   }
