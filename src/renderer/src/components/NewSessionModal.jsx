@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import ProviderLogo from './ProviderLogo'
 import Icon from './Icons'
 import PathField from './PathField'
@@ -86,7 +86,7 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
     return () => { cancelled = true }
   }, [])
 
-  const unavailable = (id) => capabilities[id]?.installed === false || avail[id] === false
+  const unavailable = useCallback((id) => capabilities[id]?.installed === false || avail[id] === false, [capabilities, avail])
   const providerCapability = (id) => capabilities[id] || null
   const rescanProviders = async () => {
     await Promise.allSettled([rescan(), loadCapabilities(true)])
@@ -107,7 +107,7 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
       }
       return changed ? next : prev
     })
-  }, [avail, capabilities])
+  }, [unavailable])
 
   // Never carry an entitlement-only setting into a lower-tier launch.
   useEffect(() => {
@@ -155,7 +155,7 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
 
   const total = useMemo(
     () => AGENT_LIST.reduce((sum, agent) => sum + (unavailable(agent.id) ? 0 : (counts[agent.id] || 0)), 0),
-    [AGENT_LIST, counts, avail, capabilities]
+    [AGENT_LIST, counts, unavailable]
   )
   const remaining = MAX_SESSIONS - total
 
@@ -280,7 +280,7 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
 
         <div style={{ padding: 22 }}>
           {/* Directory */}
-          <SectionLabel icon="folder" accent={accent}>Directory</SectionLabel>
+          <SectionLabel icon="folder">Directory</SectionLabel>
           <div className="flex items-center" style={{ marginBottom: 12 }}>
             <PathField
               value={cwd}
@@ -325,7 +325,7 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
 
           {/* Agents and tools */}
           <div className="flex items-center justify-between" style={{ marginBottom: 14 }}>
-            <SectionLabel icon="spark" accent={accent} flush>Agents & tools</SectionLabel>
+            <SectionLabel icon="spark" flush>Agents & tools</SectionLabel>
             <div className="flex items-center" style={{ gap: 8 }}>
               <button onClick={oneEach} className="sush-mini-btn" style={miniBtn(accent)}>1× each</button>
               <button onClick={clearAll} className="sush-mini-btn" style={miniBtn(accent)}>Clear</button>
@@ -502,13 +502,12 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
             counts={counts}
             models={models}
             efforts={efforts}
-            accent={accent}
             onChange={(id, value) => setModels(prev => ({ ...prev, [id]: value }))}
             onEffortChange={(id, value) => setEfforts(prev => ({ ...prev, [id]: value }))}
           />
 
           <div style={{ marginTop: 22 }}>
-            <SectionLabel icon="edit" accent={accent}>Brief</SectionLabel>
+            <SectionLabel icon="edit">Brief</SectionLabel>
             <textarea
               value={brief}
               onChange={e => setBrief(e.target.value.slice(0, 800))}

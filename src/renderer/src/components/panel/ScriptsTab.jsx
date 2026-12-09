@@ -24,7 +24,7 @@ function ScriptsTab({ accent, cwd, onRun }) {
 
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
-      <TabHeader accent={accent} icon="rocket" title="npm Scripts" sub={data?.name || 'package.json'} onRefresh={load} />
+      <TabHeader icon="rocket" title="npm Scripts" sub={data?.name || 'package.json'} onRefresh={load} />
       <div className="flex-1 overflow-y-auto sush-scroll" style={{ padding: 10 }}>
         {!data ? (
           <PanelEmpty icon="rocket" accent={accent}>Loading...</PanelEmpty>

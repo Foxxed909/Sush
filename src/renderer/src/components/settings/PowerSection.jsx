@@ -44,7 +44,6 @@ export default function PowerSection({ accent, settings, set, onChange }) {
         {/* The ladder: rungs light up cumulatively so "Saver includes Reduced"
             is visible, not documentation. */}
         <Segment
-          accent={accent}
           value={mode}
           onChange={setMode}
           options={PERF_MODES.map(m => [m, MODE_META[m].label])}
@@ -89,7 +88,6 @@ export default function PowerSection({ accent, settings, set, onChange }) {
       <Row>
         <Label>Sleep after inactivity</Label>
         <Segment
-          accent={accent}
           value={settings.idleSleepMinutes ?? 10}
           onChange={mins => set('idleSleepMinutes', mins)}
           options={SLEEP_MINUTES.map(mins => [mins, mins === 0 ? 'Off' : `${mins} min`])}

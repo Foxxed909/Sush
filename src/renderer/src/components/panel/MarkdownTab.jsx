@@ -33,7 +33,7 @@ function MarkdownTab({ accent, cwd, initialPath }) {
 
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
-      <TabHeader accent={accent} icon="fileText" title="Preview" sub={content ? fileName(path) : 'Markdown'} />
+      <TabHeader icon="fileText" title="Preview" sub={content ? fileName(path) : 'Markdown'} />
 
       <div style={{ display: 'flex', gap: 6, padding: '8px 10px', borderBottom: '1px solid var(--border-1)' }}>
         <input

@@ -134,7 +134,7 @@ async function nodeScaffold(dest, name) {
   await writeFile(join(dest, '.gitignore'), 'node_modules\n')
 }
 
-async function reactScaffold(dest, name) {
+async function reactScaffold(dest) {
   if (/[&|<>^%"]/.test(dest)) throw new Error('project path contains unsupported characters')
   await mkdir(dest, { recursive: true })
   const npmArgs = ['create', 'vite@latest', dest, '--', '--template', 'react']
@@ -153,7 +153,7 @@ async function pythonScaffold(dest, name) {
   await writeFile(join(dest, '.gitignore'), '__pycache__\n*.pyc\n.venv\n')
 }
 
-async function rustScaffold(dest, name) {
+async function rustScaffold(dest) {
   await execFileAsync('cargo', ['new', dest], { windowsHide: true })
 }
 

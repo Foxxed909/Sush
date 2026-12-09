@@ -131,7 +131,6 @@ function EnvManagerTab({ accent, cwd }) {
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
       <TabHeader
-        accent={accent}
         icon="key"
         title=".env Manager"
         sub={envPath ? envPath.split(/[\\/]/).slice(-2).join('/') : '.env'}

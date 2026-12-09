@@ -80,7 +80,6 @@ function SnippetsTab({ accent, onRun }) {
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
       <TabHeader
-        accent={accent}
         icon="layers"
         title="Snippets"
         sub={`${snippets.length} saved command${snippets.length !== 1 ? 's' : ''} · shared with the \`snippet\` command`}

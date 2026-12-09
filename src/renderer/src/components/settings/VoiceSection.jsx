@@ -78,7 +78,6 @@ function DictationBlock({ accent, settings, set }) {
           <Row>
             <Label>After transcribing</Label>
             <Segment
-              accent={accent}
               value={autoSend}
               options={[[true, 'Send it'], [false, 'Type only']]}
               onChange={(v) => set('hushAutoSend', v)}
@@ -89,7 +88,6 @@ function DictationBlock({ accent, settings, set }) {
           <Row>
             <Label>Transcription engine</Label>
             <Segment
-              accent={accent}
               value={stt?.provider || 'local'}
               options={[['openai', 'OpenAI cloud'], ['local', 'Local whisper.cpp']]}
               onChange={(v) => saveCfg({ provider: v })}
@@ -262,7 +260,6 @@ export default function VoiceSection({ accent, settings, set, voices, ent }) {
           <Row>
             <Label>Voice engine</Label>
             <Segment
-              accent={accent}
               value={provider}
               options={TTS_ENGINES.map(([val, lbl]) => [val, lbl, val !== 'system' && cloudLocked ? { locked: true, lockTitle: 'Cloud voices are a Plus feature — redeem a code under Plan' } : undefined])}
               onChange={(val) => saveCfg({ provider: val })}
@@ -281,7 +278,6 @@ export default function VoiceSection({ accent, settings, set, voices, ent }) {
           <Row>
             <Label>Speech rate</Label>
             <Segment
-              accent={accent}
               value={settings.ttsRate ?? 1.1}
               options={TTS_RATES.map(r => [r, `${r}×`])}
               onChange={(r) => set('ttsRate', r)}

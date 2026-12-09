@@ -135,7 +135,6 @@ export default function NightlyOverview({
   states = {},
   limits = {},
   metrics = {},
-  summary = {},
   accent,
   onFocus,
   onHandoff,

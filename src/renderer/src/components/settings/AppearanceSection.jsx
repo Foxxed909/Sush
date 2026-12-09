@@ -191,7 +191,6 @@ export default function AppearanceSection({ accent, settings, set }) {
       <Row>
         <Label>Interface channel</Label>
         <Segment
-          accent={accent}
           value={settings.uiChannel === 'stable' ? 'stable' : 'nightly'}
           options={[['nightly', 'Nightly'], ['stable', 'Stable']]}
           onChange={(v) => set('uiChannel', v)}
@@ -232,7 +231,6 @@ export default function AppearanceSection({ accent, settings, set }) {
         <Row>
           <Label>Window material (Windows 11)</Label>
           <Segment
-            accent={accent}
             value={['mica', 'acrylic'].includes(settings.windowMaterial) ? settings.windowMaterial : 'solid'}
             options={[['solid', 'Solid'], ['mica', 'Mica'], ['acrylic', 'Acrylic']]}
             onChange={(v) => set('windowMaterial', v)}
@@ -244,7 +242,6 @@ export default function AppearanceSection({ accent, settings, set }) {
       <Row>
         <Label>Window controls (Stable shell)</Label>
         <Segment
-          accent={accent}
           value={settings.trafficLightSide === 'left' ? 'left' : 'right'}
           options={[['right', 'Right (Windows)'], ['left', 'Left (macOS)']]}
           onChange={(v) => set('trafficLightSide', v)}

@@ -1066,7 +1066,8 @@ export default function SushOffice({
   usePolling(() => setPeekTick(n => n + 1), 1000, !!peekId)
   const peek = useMemo(
     () => (peekId ? deskPeek({ items: replies[peekId] ? [{ type: 'assistant', text: replies[peekId] }] : null, tail: terminalTail(peekId, 12) }) : null),
-    [peekId, replies, peekTick]
+    // peekTick is the point: it re-reads the terminal registry, which lives outside React.
+    [peekId, replies, peekTick] // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   if (failed) {

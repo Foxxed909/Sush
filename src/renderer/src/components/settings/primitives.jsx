@@ -96,7 +96,7 @@ export function Toggle({ accent, on, onText, offText, icon, onClick, disabled = 
 
 // The house pill-row picker. options: [value, label, { locked, lockTitle }?].
 // Locked options render with a lock glyph and don't fire.
-export function Segment({ accent, value, options, onChange, disabled = false }) {
+export function Segment({ value, options, onChange, disabled = false }) {
   return (
     <div className="st-segment">
       {options.map(([val, lbl, meta]) => {

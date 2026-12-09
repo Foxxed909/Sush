@@ -45,7 +45,6 @@ export default function AgentsSection({ accent, ent, settings, set }) {
       <Row>
         <Label>Seducia's engine</Label>
         <Segment
-          accent={accent}
           value={settings.seduciaCliEngine || 'auto'}
           options={[['auto', 'Auto'], ['claude', 'Claude'], ['codex', 'Codex'], ['gemini', 'Gemini']]}
           onChange={(v) => set('seduciaCliEngine', v)}
@@ -77,7 +76,6 @@ export default function AgentsSection({ accent, ent, settings, set }) {
       <Row>
         <Label>Ask before Seducia acts</Label>
         <Segment
-          accent={accent}
           value={settings.seduciaConfirm === false ? 'off' : 'on'}
           options={[['on', 'Ask first'], ['off', 'Act immediately']]}
           onChange={(v) => set('seduciaConfirm', v === 'on')}

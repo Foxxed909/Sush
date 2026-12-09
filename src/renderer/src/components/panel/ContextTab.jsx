@@ -132,7 +132,6 @@ export default function ContextTab({ accent, cwd, activeTab, tabs = [], provider
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
       <TabHeader
-        accent={accent}
         icon="layers"
         title="Context"
         sub={contextSummary}

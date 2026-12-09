@@ -375,6 +375,7 @@ export default function App() {
   const [rightTab, setRightTab] = useState(() => localStorage.getItem('sush-right-tab') || 'agent')
   const [settings, setSettings] = useState(loadSettings)
   const entitlements = useEntitlements()
+  const entitlementLimit = entitlements.limit
   const online = useOnline()
   // Performance ladder (lib/power): full < reduced < saver < eco, each rung
   // including the ones below. Legacy boolean settings map through perfModeOf,
@@ -537,20 +538,21 @@ export default function App() {
     }
   }, [])
 
+  const { quietHoursEnabled, quietHoursStart, quietHoursEnd } = settings
   useEffect(() => {
     // Quiet hours only force sleep once the user has actually gone idle —
     // the previous unconditional setSleeping(true) re-slept the app every
     // 60s tick, fighting anyone typing mid-quiet-hours.
     const QUIET_IDLE_MS = 2 * 60_000
     const sync = () => {
-      const active = quietHoursNow(settings)
+      const active = quietHoursNow({ quietHoursEnabled, quietHoursStart, quietHoursEnd })
       setQuietHoursActive(active)
       if (active && Date.now() - lastActivityRef.current >= QUIET_IDLE_MS) setSleeping(true)
     }
     sync()
     const id = setInterval(sync, 60_000)
     return () => clearInterval(id)
-  }, [settings.quietHoursEnabled, settings.quietHoursStart, settings.quietHoursEnd])
+  }, [quietHoursEnabled, quietHoursStart, quietHoursEnd])
 
   // Boot a tab's terminal the first time it's actually shown. New tabs created
   // at runtime boot via the same path because openTab/selectTab set view +
@@ -1368,7 +1370,7 @@ export default function App() {
     // The working cap is the plan's grid size (Free 4 → Max 25), bounded by
     // the absolute MAX_SESSIONS ceiling — so the session count a tier sells
     // is the session count a launch can actually reach, no more.
-    const tierCap = Math.min(MAX_SESSIONS, entitlements.limit('gridCap') || 4)
+    const tierCap = Math.min(MAX_SESSIONS, entitlementLimit('gridCap') || 4)
     const liveCount = tabsRef.current.filter(t => t.status !== 'exited').length
     const room = Math.max(0, tierCap - liveCount)
     let budget = room
@@ -1475,7 +1477,7 @@ export default function App() {
 
     setShowLauncher(false)
     // Seducia stays open so you can keep orchestrating after a launch.
-  }, [openTab, profiles, entitlements.limit])
+  }, [openTab, profiles, entitlementLimit])
 
   // Settings "Add account" / "Sign in" hands off here: open a session running
   // the CLI's own login so its browser OAuth (Google where supported) starts.
@@ -2464,7 +2466,6 @@ export default function App() {
               broadcast={broadcastMode}
               onToggleBroadcast={() => setBroadcastMode(false)}
               rightOpen={rightOpen}
-              rightTab={rightTab}
               drawerOpen={drawerOpen}
               onToggleDrawer={toggleDrawer}
               onOpenPane={(pane) => {
@@ -2474,8 +2475,6 @@ export default function App() {
                 setRightOpen(true)
               }}
               onTogglePanel={() => setRightOpen(prev => !prev)}
-              onHunt={() => setShowHunt(true)}
-              onChannel={setUiChannel}
               onNewSession={() => setShowLauncher(true)}
               onNewInProject={(cwd) => { setLauncherCwd(cwd || null); setShowLauncher(true) }}
               onNewTerminal={() => openTab(profiles[0], { cwd: activeTab?.workspaceCwd || activeTab?.cwd || undefined })}
@@ -2791,7 +2790,6 @@ export default function App() {
                   states={agentStates}
                   limits={agentLimits}
                   metrics={sessionMetrics}
-                  summary={agentSummary}
                   accent={accent}
                   onFocus={(id) => { setActiveId(id); setView('terminal') }}
                   onHandoff={(id) => performLimitHandoff(id)}
