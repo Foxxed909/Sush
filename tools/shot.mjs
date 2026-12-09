@@ -129,6 +129,7 @@ const stub = `
     claudeLimitsGet: async () => ({ ok: true, limits: { status: 'allowed', rateLimitType: '', resetsAt: now + 3600e3, sessionPct: 42, weekPct: 18, at: now } }),
     batteryStatus: async () => ({ ok: true, hasBattery: true, percent: 74, charging: false }),
     keepAwake: async (on) => !!on,
+    machineHealth: async () => ({ loadPerCore: 0.4, memFreePct: 41, disk: { freeGB: 3.2, freePct: 2 } }),
     startPty: async ({ tabId, cwd, agentId, bootCommand }) => {
       startRequests.push({ tabId, cwd: cwd || null, agentId: agentId || null, bootCommand: bootCommand || null })
       setTimeout(() => {
@@ -611,6 +612,23 @@ await shot('12-fresh-start')
     await page.waitForTimeout(300)
     if (await shelf.count()) throw new Error('Waking a snoozed thread did not bring it back')
   }
+  // The stubbed disk is nearly full: the status strip says so.
+  if (!(await page.locator('.nightly-status-item', { hasText: 'GB free' }).count())) throw new Error('Status strip did not warn about a nearly full disk')
+  // Side chat: a fresh session beside a thread, labelled with where it came from.
+  {
+    const before = await page.locator('.ts-row').count()
+    await page.locator('.ts-row', { hasText: 'Claude Code' }).first().locator('.ts-row-surface').click({ button: 'right' })
+    await page.locator('.nightly-ctx [role="menuitem"]', { hasText: 'Side chat' }).click()
+    await page.locator('.ts-row', { hasText: 'Side chat · Claude Code' }).waitFor({ state: 'visible', timeout: 4000 })
+    if (await page.locator('.ts-row').count() !== before + 1) throw new Error('Side chat did not open one new thread')
+    if (!(await page.locator('.ts-row-sub', { hasText: 'side of Claude Code' }).count())) throw new Error('Side chat row does not link back to its thread')
+    await shot('n0d-side-chat')
+    await page.locator('.ts-row', { hasText: 'Side chat · Claude Code' }).first().locator('.ts-row-surface').click({ button: 'right' })
+    await page.locator('.nightly-ctx [role="menuitem"]', { hasText: 'Close thread' }).click()
+    const confirm = page.locator('.nightly-ctx-confirm .is-danger')
+    if (await confirm.count()) await confirm.click()
+    await page.waitForTimeout(500)
+  }
   await page.keyboard.press('Control+1')
   await page.waitForTimeout(1400)
   const modeActive = async (label) => (await page.locator('.shell-modes button.is-active').getAttribute('data-mode')) === label.toLowerCase()
@@ -868,6 +886,19 @@ await shot('12-fresh-start')
   await shot('n7-office-walk')
 }
 
+// A popped-out thread renders its own window: title bar plus that terminal.
+{
+  const pop = await browser.newPage({ viewport: { width: 820, height: 560 }, deviceScaleFactor: 2 })
+  pop.on('pageerror', e => { pageErrors.push(e.message); console.error('[pageerror]', e.message) })
+  await pop.addInitScript(stub)
+  await pop.goto(`${url}#popout=tab-1&title=Claude%20Code`)
+  await pop.locator('.popout-bar', { hasText: 'Claude Code' }).waitFor({ state: 'visible', timeout: 8000 })
+  await pop.locator('.popout-body .xterm').waitFor({ state: 'attached', timeout: 8000 })
+  await pop.waitForTimeout(600)
+  await pop.screenshot({ path: join(outDir, 'p1-popout-thread.png') })
+  console.log('✓ p1-popout-thread')
+  await pop.close()
+}
 await browser.close()
 server.close()
 if (pageErrors.length) {

@@ -18,6 +18,7 @@ export function lineageOf(tab, tabs = []) {
 
 // Rail tag: what this session's relationship reads as in ~10 characters.
 export function lineageTag(tab, tabs, agentName = id => id) {
+  if (tab?.sideOf?.id) return { arrow: '↳', text: `side of ${tab.sideOf.label || 'thread'}` }
   const { from, to } = lineageOf(tab, tabs)
   if (from) return { arrow: '←', text: agentName(from.agentId) || 'handoff' }
   if (to.length) return { arrow: '→', text: to.length === 1 ? (agentName(to[0].agentId) || 'handoff') : `${to.length} handoffs` }

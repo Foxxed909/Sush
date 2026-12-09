@@ -3597,3 +3597,10 @@ button.sorb:focus-visible .sorb-core { box-shadow: 0 0 0 3px #fff, 0 0 30px var(
 .sush-t3 :is(.ts-row-surface, .ts-icon, .nightly-send, .nightly-ctx-item) { transition: background-color var(--dur-quick) ease, color var(--dur-quick) ease, transform var(--dur-quick) var(--ease-out); }
 .sush-t3 :is(.ts-row-surface, .ts-icon, .nightly-send:not(:disabled), .nightly-ctx-item:not(:disabled)):active { transform: scale(.97); }
 .sush-reduce-motion .ts-row, .sush-reduce-motion .nightly-ctx { animation: none; }
+
+/* ── Pop-out thread window ──────────────────────────────────────────────── */
+.popout-thread { display: flex; flex-direction: column; height: 100vh; }
+.popout-bar { height: 38px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 14px 0 20px; -webkit-app-region: drag; border-bottom: 1px solid rgba(255,255,255,.06); }
+.popout-title { font: 600 12.5px/1 var(--font-ui); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popout-note { margin-left: auto; font: 500 11px/1 var(--font-ui); color: var(--text-4); }
+.popout-body { position: relative; flex: 1; min-height: 0; }

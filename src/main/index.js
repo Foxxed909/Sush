@@ -2,7 +2,7 @@ import { app, BrowserWindow, shell, session, ipcMain } from 'electron'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
 import { existsSync } from 'fs'
-import { registerIpcHandlers } from './ipc'
+import { registerIpcHandlers, registerPopout, popoutWindow } from './ipc'
 
 // Set the Nightly profile before requesting the single-instance lock or
 // opening any stores. Stable keeps its existing userData path unchanged.
@@ -93,17 +93,24 @@ function appIcon() {
   return undefined
 }
 
-function createWindow() {
+// The main window is the first one that is not a pop-out.
+let mainWin = null
+function mainWindow() {
+  return mainWin && !mainWin.isDestroyed() ? mainWin : null
+}
+
+function createWindow(popout = null) {
   // macOS gets the native window: real traffic lights inset into the
   // sidebar header, and vibrancy when the user turns it on. Other platforms
   // draw their own frame.
   const mac = process.platform === 'darwin'
   const win = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 600,
-    minHeight: 400,
+    width: popout ? 820 : 1200,
+    height: popout ? 560 : 800,
+    minWidth: popout ? 420 : 600,
+    minHeight: popout ? 280 : 400,
     show: false,
+    ...(popout ? { title: popout.title } : {}),
     icon: appIcon(),
     backgroundColor: '#0d0d0d',
     webPreferences: {
@@ -115,7 +122,7 @@ function createWindow() {
       webviewTag: true // powers the in-app Browser panel
     },
     ...(mac
-      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 19 }, visualEffectState: 'followWindow' }
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: popout ? { x: 16, y: 13 } : { x: 20, y: 19 }, visualEffectState: 'followWindow' }
       : { frame: false, titleBarStyle: 'hidden' })
   })
   // Show on the first painted frame, so the window never flashes empty.
@@ -162,15 +169,35 @@ function createWindow() {
   })
 
   if (process.env.NODE_ENV === 'development') {
-    win.loadURL(process.env.ELECTRON_RENDERER_URL)
+    win.loadURL(popout ? `${process.env.ELECTRON_RENDERER_URL}#${popoutHash(popout)}` : process.env.ELECTRON_RENDERER_URL)
     // DevTools is a full second renderer — heavy in dev. Don't auto-open it;
     // set SUSH_DEVTOOLS=1 (or just press F12 / Ctrl+Shift+I) when you need it.
     if (process.env.SUSH_DEVTOOLS === '1') win.webContents.openDevTools({ mode: 'detach' })
   } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'))
+    win.loadFile(join(__dirname, '../renderer/index.html'), popout ? { hash: popoutHash(popout) } : undefined)
   }
 
-  registerIpcHandlers(win)
+  if (popout) registerPopout(popout.tabId, win)
+  else {
+    mainWin = win
+    // Pop-outs belong to the main window: they close with it.
+    win.on('closed', () => { for (const w of BrowserWindow.getAllWindows()) if (w !== win && !w.isDestroyed()) w.close() })
+    registerIpcHandlers(win)
+  }
+  return win
+}
+
+function popoutHash({ tabId, title }) {
+  return `popout=${encodeURIComponent(tabId)}&title=${encodeURIComponent(title || '')}`
+}
+
+// Pop a thread out into its own window, or bring its window forward.
+function openPopout(_event, { tabId, title } = {}) {
+  if (!tabId || typeof tabId !== 'string') return { ok: false }
+  const existing = popoutWindow(tabId)
+  if (existing) { existing.focus(); return { ok: true } }
+  createWindow({ tabId, title: String(title || 'Sush').slice(0, 120) })
+  return { ok: true }
 }
 
 // One Sush at a time. Two instances shared accounts, credits, scrollback and
@@ -181,7 +208,7 @@ if (!gotSingleInstanceLock) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    const win = BrowserWindow.getAllWindows()[0]
+    const win = mainWindow()
     if (!win) return
     if (!win.isVisible()) win.show()
     if (win.isMinimized()) win.restore()
@@ -193,9 +220,10 @@ app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return
   installPermissionPolicy()
   installIpcSenderGuard()
+  ipcMain.handle('sush:popout-thread', openPopout)
   createWindow()
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (!mainWindow()) createWindow()
   })
 })
 

@@ -33,9 +33,34 @@ function Stats() {
   )
 }
 
+// Warnings worth an agent pause: the machine is saturated, memory is nearly
+// gone, or the disk is close to full (builds and worktrees fail there first).
+export function healthWarnings(h) {
+  if (!h) return []
+  const out = []
+  if (h.loadPerCore != null && h.loadPerCore >= 1.5) out.push({ id: 'load', label: 'Busy', title: `System load is ${h.loadPerCore}× the core count. Agents and builds will run slowly.` })
+  if (h.memFreePct != null && h.memFreePct <= 6) out.push({ id: 'mem', label: 'Low memory', title: `Only ${h.memFreePct}% of memory is free.` })
+  if (h.disk && (h.disk.freeGB < 5 || (h.disk.freePct != null && h.disk.freePct <= 5))) out.push({ id: 'disk', label: `${h.disk.freeGB} GB free`, title: 'The home disk is nearly full. Builds, installs and new worktrees may fail.' })
+  return out
+}
+
+function useMachineHealth() {
+  const [health, setHealth] = useState(null)
+  const read = useCallback(() => {
+    window.sush?.machineHealth?.().then(setHealth).catch(() => {})
+  }, [])
+  usePolling(read, 30000)
+  return health
+}
+
 export default function NightlyStatusStrip({ online = true, saverReason = null, battery = null, showStats = false }) {
   const onBattery = battery?.hasBattery && !battery.charging
-  const items = []
+  const health = useMachineHealth()
+  const items = healthWarnings(health).map(w => (
+    <span key={w.id} className="nightly-status-item is-hot" title={w.title}>
+      <Icon name={w.id === 'disk' ? 'download' : w.id === 'mem' ? 'activity' : 'cpu'} size={12} />{w.label}
+    </span>
+  ))
   if (!online) {
     items.push(
       <span key="offline" className="nightly-status-item is-warn" title="Network polls are paused until the connection comes back.">

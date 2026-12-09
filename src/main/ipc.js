@@ -899,20 +899,23 @@ function cleanBudget(value) {
   return Number.isFinite(n) && n > 0 && n <= 10_000_000 ? n : null
 }
 
-async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, restoreKey, persistScrollback = true, bootCommand, agentId, contextBudget } = {}, assertCurrent = () => {}) {
+async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, restoreKey, persistScrollback = true, bootCommand, agentId, contextBudget, senderId = null, attachOnly = false } = {}, assertCurrent = () => {}) {
   if (!tabId) throw new Error('Missing terminal tab id')
   const existing = ptySessions.get(tabId)
+  // A pop-out only ever attaches to a running thread; it never spawns one.
+  if (!existing && attachOnly) return { status: 'exited' }
   if (existing) {
     // Locking the app unmounts xterm but deliberately leaves the identity's PTY
     // alive. Rehydrate the new xterm instance from the in-memory tail so unlock
     // does not produce a blank terminal or hide output produced while locked.
     // Pending live output belongs before the restore banner, never after it.
+    // The restore goes only to the window that asked (main after unlock, or a
+    // pop-out attaching), so the other one does not see its output twice.
     existing.output.flush()
+    const asker = [mainWin, popoutWindow(tabId)].find(w => w && !w.isDestroyed() && (senderId == null || w.webContents.id === senderId)) || null
     const liveTail = scrollback?.tail(tabId, 6000)
-    if (liveTail && mainWin && !mainWin.isDestroyed()) {
-      mainWin.webContents.send('sush:pty-data', { tabId, data: buildRestoreBanner(liveTail) })
-    }
-    sendPtyState(mainWin, existing)
+    if (liveTail && asker) asker.webContents.send('sush:pty-data', { tabId, data: buildRestoreBanner(liveTail) })
+    if (asker) sendPtyState(asker, existing)
     return {
       pid: existing.pid,
       shell: existing.shell,
@@ -1066,7 +1069,9 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
   const parseCwdFromOsc7 = createOsc7Parser()
   session.output = createPtyOutputBatcher(data => {
     // Recheck the exact session at delayed delivery, not just at enqueue.
-    if (ptySessions.get(tabId) !== session || !mainWin || mainWin.isDestroyed()) return
+    if (ptySessions.get(tabId) !== session) return
+    sendToPopout(tabId, 'sush:pty-data', { tabId, data })
+    if (!mainWin || mainWin.isDestroyed()) return
     mainWin.webContents.send('sush:pty-data', { tabId, data })
   })
   ptySessions.set(tabId, session)
@@ -1137,6 +1142,7 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
     sendPtyState(mainWin, session)
     ptySessions.delete(tabId)
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('sush:pty-exit', { tabId, exitCode, signal })
+    sendToPopout(tabId, 'sush:pty-exit', { tabId, exitCode, signal })
   })
 
   return {
@@ -1313,6 +1319,24 @@ async function runRegisteredCommand({ tabId, input, passthroughUnknown = false }
 
 let handlersRegistered = false
 let mainWin = null
+
+// Threads popped out into their own window: tabId -> BrowserWindow. Their
+// output goes to the main window and to the pop-out; input comes from either.
+const popouts = new Map()
+export function popoutWindow(tabId) {
+  const win = popouts.get(tabId)
+  return win && !win.isDestroyed() ? win : null
+}
+export function registerPopout(tabId, win) {
+  popouts.set(tabId, win)
+  win.on('closed', () => {
+    if (popouts.get(tabId) === win) popouts.delete(tabId)
+    if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('sush:popout-closed', { tabId })
+  })
+}
+function sendToPopout(tabId, channel, payload) {
+  popoutWindow(tabId)?.webContents.send(channel, payload)
+}
 const cliPresence = new Map()   // CLI name -> found on PATH (see sush:check-clis)
 // Provider CLI capabilities (flags/version from --version/--help). Probed once
 // per installed binary; a CLI upgrade changes its stat and re-probes.
@@ -1403,7 +1427,7 @@ export function registerIpcHandlers(win) {
   })
   if (process.platform === 'win32') ensurePowerShellBootstrap()
 
-  ipcMain.handle('sush:pty-start', (event, payload) => ptyLaunchGate.launch(payload))
+  ipcMain.handle('sush:pty-start', (event, payload) => ptyLaunchGate.launch({ ...payload, senderId: event.sender.id }))
 
   ipcMain.on('sush:pty-input', (event, { tabId, data }) => {
     // node-pty throws if the PTY died between the renderer's check and this
@@ -1879,6 +1903,26 @@ export function registerIpcHandlers(win) {
       else if (!on && awakeId != null) { powerSaveBlocker.stop(awakeId); awakeId = null }
     } catch {}
     return awakeId != null
+  })
+
+  // Machine health for the status strip: load per core, free memory and free
+  // disk in the home volume. Cheap enough to poll: no process is spawned.
+  ipcMain.handle('sush:machine-health', async () => {
+    const os = await import('os')
+    const cores = Math.max(1, os.cpus().length)
+    const [load1] = os.loadavg()
+    let disk = null
+    try {
+      const st = await import('fs').then(fs => fs.promises.statfs(homedir()))
+      const total = st.blocks * st.bsize
+      const free = st.bavail * st.bsize
+      disk = { freeGB: Math.round(free / 1e8) / 10, freePct: total ? Math.round((free / total) * 100) : null }
+    } catch {}
+    return {
+      loadPerCore: process.platform === 'win32' ? null : Math.round((load1 / cores) * 100) / 100,
+      memFreePct: Math.round((os.freemem() / os.totalmem()) * 100),
+      disk
+    }
   })
 
   // ── Usage snapshot (the Usage settings panel) ─────────────────────────────

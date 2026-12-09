@@ -226,6 +226,7 @@ function makeTab(profile, options = {}) {
     worktree: options.worktree ?? null,
     threadBridge: options.threadBridge ?? null,
     handoffFrom: options.handoffFrom ?? null,
+    sideOf: options.sideOf ?? null,
     tag: options.tag ?? null,
     groupId: options.groupId ?? null,
     groupLabel: options.groupLabel ?? null,
@@ -351,6 +352,8 @@ function threadPaletteActions(tab, marks) {
   return [
     { id: 'act-thread-pin', label: marks.pinned.has(key) ? 'Unpin Thread' : 'Pin Thread', description: 'Keep the active thread at the top of the sidebar', icon: 'star', action: 'thread-pin' },
     { id: 'act-thread-settle', label: marks.settled.has(key) ? 'Un-settle Thread' : 'Settle Thread', description: 'Move the active thread to the Settled shelf', icon: 'check', action: 'thread-settle' },
+    { id: 'act-thread-popout', label: 'Open Thread in New Window', description: 'Pop the active thread out into its own window', icon: 'maximize', action: 'thread-popout' },
+    { id: 'act-thread-side', label: 'Start Side Chat', description: 'A fresh session beside this thread, same folder and agent', icon: 'message', action: 'thread-side' },
     { id: 'act-thread-snooze', label: snoozed ? 'Wake Thread' : 'Snooze Thread', description: snoozed ? 'Bring the active thread back to its project' : 'Hide the active thread until it needs you', icon: 'moon', action: snoozed ? 'thread-wake' : 'thread-snooze' }
   ]
 }
@@ -1893,7 +1896,9 @@ export default function App() {
     setTabs(prev => prev.map(t => t.id === id ? { ...t, label } : t))
   }, [])
 
-  const duplicateTab = useCallback((id) => {
+  // A copy of a thread, or a side chat: a fresh session beside it, in the same
+  // folder with the same agent, linked back so the sidebar shows where it came from.
+  const duplicateTab = useCallback((id, { side = false } = {}) => {
     const tab = tabsRef.current.find(t => t.id === id)
     if (!tab) return
     const prof = profiles.find(p => p.id === tab.profileId) ?? profiles[0]
@@ -1903,7 +1908,8 @@ export default function App() {
       workspaceCwd: tab.workspaceCwd || tab.sessionRootCwd || tab.cwd,
       sessionRootCwd: tab.sessionRootCwd || tab.cwd,
       shell: tab.shell,
-      label: `${tab.label} (copy)`,
+      label: side ? `Side chat · ${tab.label}` : `${tab.label} (copy)`,
+      sideOf: side ? { id: tab.id, label: tab.label } : null,
       command: agent
         ? (buildAgentCommand(agent, { model: tab.model, effort: tab.effort, permission: tab.permission }) || tab.bootCommand || undefined)
         : (tab.bootCommand || undefined),
@@ -1913,9 +1919,13 @@ export default function App() {
       permission: tab.permission || null,
       groupId: tab.groupId || null,
       groupLabel: tab.groupLabel || null,
-      tag: `copy-${Date.now()}`
+      tag: `${side ? 'side' : 'copy'}-${Date.now()}`
     })
   }, [profiles, openTab])
+  const popoutTab = useCallback((id) => {
+    const tab = tabsRef.current.find(t => t.id === id)
+    if (tab) window.sush?.popoutThread?.({ tabId: tab.id, title: tab.label })
+  }, [])
   useEffect(() => {
     shortcutActionsRef.current = { openTab, duplicateTab, toggleWorkspaceGrid, toggleWorkspaceSplit }
   }, [openTab, duplicateTab, toggleWorkspaceGrid, toggleWorkspaceSplit])
@@ -2135,6 +2145,8 @@ export default function App() {
     else if (action === 'handoff') { if (activeIdRef.current) setHandoffSource(activeIdRef.current) }
     else if (action === 'rename') { if (activeIdRef.current) { setView('terminal'); setRenamingId(activeIdRef.current) } }
     else if (action === 'sushrc') setShowSushrc(true)
+    else if (action === 'thread-popout') { if (activeIdRef.current) popoutTab(activeIdRef.current) }
+    else if (action === 'thread-side') { if (activeIdRef.current) duplicateTab(activeIdRef.current, { side: true }) }
     else if (action.startsWith('thread-')) {
       const tab = tabsRef.current.find(t => t.id === activeIdRef.current)
       const key = tab ? threadKey(tab) : null
@@ -2189,7 +2201,7 @@ export default function App() {
         prompt: crew.brief || undefined
       })
     }
-  }, [settings, recentSessions, openRecentSession, identity, exportSessionOutput, copySessionOutput, reopenLastClosed, toggleWorkspaceSplit, toggleWorkspaceGrid, launchSessions, buildWorkspaceDigest])
+  }, [settings, recentSessions, openRecentSession, identity, exportSessionOutput, copySessionOutput, reopenLastClosed, toggleWorkspaceSplit, toggleWorkspaceGrid, launchSessions, buildWorkspaceDigest, duplicateTab, popoutTab])
 
   // Dynamic palette entries: new actions + a jump-to-session for every open tab.
   const paletteActions = useCallback(() => {
@@ -2363,6 +2375,8 @@ export default function App() {
     renameRequestId: renamingId,
     onRenameRequestHandled: clearRenameRequest,
     onDuplicateSession: duplicateTab,
+    onSideChat: id => duplicateTab(id, { side: true }),
+    onPopoutSession: popoutTab,
     onHandoffSession: (id) => setHandoffSource(id),
     onNewInProject: (cwd) => { setLauncherCwd(cwd || null); setShowLauncher(true) },
     status: {
