@@ -10,7 +10,7 @@ import { mcpAddArgs, mcpRemoveArgs, readMcpServers } from './mcp-config'
 
 const execFileAsync = promisify(execFile)
 import { spawnPty } from './shell/spawn'
-import si from 'systeminformation'
+import { loadSi } from './si'
 import { registry } from './shell/registry'
 import { clearTabTimer, loadSnippets, saveSnippets } from './commands/extras'
 import { parseInput } from './shell/parser'
@@ -1875,6 +1875,7 @@ export function registerIpcHandlers(win) {
   // auto power-saver flips without waiting for the next poll tick.
   ipcMain.handle('sush:battery-status', async () => {
     try {
+      const si = await loadSi()
       const b = await si.battery()
       return {
         ok: true,
@@ -2185,6 +2186,7 @@ export function registerIpcHandlers(win) {
 
   ipcMain.handle('sush:get-system-stats', async () => {
     try {
+      const si = await loadSi()
       const [load, mem, graphics, netStats, wifi, processes] = await Promise.all([
         si.currentLoad(),
         si.mem(),
@@ -2254,6 +2256,7 @@ export function registerIpcHandlers(win) {
   // The full get-system-stats stays for the (on-demand, gated) Stats panel.
   ipcMain.handle('sush:get-system-stats-lite', async () => {
     try {
+      const si = await loadSi()
       const [load, mem] = await Promise.all([si.currentLoad(), si.mem()])
       return {
         cpu: { load: load.currentLoad ?? 0 },
@@ -2270,6 +2273,7 @@ export function registerIpcHandlers(win) {
   // ── Port Manager ─────────────────────────────────────────────────────────
   ipcMain.handle('sush:get-ports', async () => {
     try {
+      const si = await loadSi()
       const [connections, procs] = await Promise.all([
         si.networkConnections().catch(() => []),
         si.processes().catch(() => ({ list: [] }))
