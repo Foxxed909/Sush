@@ -1,4 +1,4 @@
-import { paint, width } from './ansi.mjs'
+import { paint } from './ansi.mjs'
 
 // The Sush wordmark in block letters (OpenCode's ▄█▀ language). Pink, always:
 // lighter pink on top shading to a deep pink, so it glows like the app.
@@ -29,4 +29,3 @@ export function logoLines({ big = false, word = 'SUSH' } = {}) {
   return out
 }
 
-export function logoWidth(opts) { return width(logoLines(opts)[0]) }

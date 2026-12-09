@@ -2341,6 +2341,61 @@ export default function App() {
     )
   }
 
+  const sidebarProps = {
+    tabs,
+    activeId: view === 'home' ? null : activeId,
+    accent,
+    activity: agentStates,
+    onSelect: selectTab,
+    onNewSession: () => setShowLauncher(true),
+    onHunt: () => setShowHunt(true),
+    onSettings: () => setShowSettings(true),
+    user: identity.currentUser,
+    onLock: identity.lock,
+    onSignOut: identity.signOut,
+    onManageUsers: () => setShowUserManager(true),
+    onViewProfile: () => setShowProfile(true),
+    onCloseSession: (id) => closeTab(id),
+    onRenameSession: renameTab,
+    renameRequestId: renamingId,
+    onRenameRequestHandled: clearRenameRequest,
+    onDuplicateSession: duplicateTab,
+    onHandoffSession: (id) => setHandoffSource(id),
+    onNewInProject: (cwd) => { setLauncherCwd(cwd || null); setShowLauncher(true) },
+    status: {
+      online,
+      battery,
+      saverReason: ecoMode ? 'eco' : manualSaver ? 'saver' : quietHoursActive ? 'quiet' : autoSaverActive ? 'battery' : null,
+      showStats: settings.showSystemStats === true
+    }
+  }
+  const rightPanelProps = {
+    accent,
+    tab: rightTab,
+    onTab: setRightTab,
+    activeCwd: activeTab?.sessionRootCwd || activeTab?.cwd,
+    activeTab,
+    providerMeta: nightlyProviderMeta,
+    tabs,
+    recentSessions,
+    seduciaScope,
+    seduciaControls,
+    onLaunch: launchSessions,
+    onRun: runSmartInput,
+    onPrompt: sendAgentPrompt,
+    onFocus: focusAgent,
+    onOpenLauncher: () => setShowLauncher(true),
+    onClose: () => setRightOpen(false),
+    onNewTab: (options) => openTab(profiles[0], options),
+    sshShellId: profileShell(profiles[0]),
+    settings,
+    commandHistory,
+    ghNotifCount,
+    onManageUsers: () => setShowUserManager(true),
+    nightly: true,
+    t3: nightlyShell
+  }
+
   return (
     <div
       className={`sush-app-bg flex flex-col h-screen${nightlyShell ? ' sush-t3' : ''}${theme.ui.glass ? ' sush-glass-ui' : ''}${(reducedFx || terminalSaver) ? ' sush-lite' : ''}${terminalSaver ? ' sush-saver' : ''}${zenMode ? ' sush-focus-mode' : ''}${(settings.reduceMotion || ecoMode) ? ' sush-reduce-motion' : ''}${ecoMode ? ' sush-eco' : ''}`}
@@ -2365,77 +2420,27 @@ export default function App() {
             onOpenChat={(id) => { selectThread(id); setShellMode('chat') }}
             onNewChat={() => { newThread(); setShellMode('chat') }}
             chatOpen={coverSurface === 'chat'}
-            tabs={tabs}
-            activeId={view === 'home' ? null : activeId}
-            accent={accent}
-            activity={agentStates}
+            {...sidebarProps}
             limits={agentLimits}
             onHome={() => { setHomeView('dashboard'); setView('home') }}
             onOverview={() => setShellMode('agents')}
-            onSelect={selectTab}
-            onNewSession={() => setShowLauncher(true)}
-            onHunt={() => setShowHunt(true)}
-            onSettings={() => setShowSettings(true)}
-            user={identity.currentUser}
-            onLock={identity.lock}
-            onSignOut={identity.signOut}
-            onManageUsers={() => setShowUserManager(true)}
-            onViewProfile={() => setShowProfile(true)}
-            onCloseSession={(id) => closeTab(id)}
-            onRenameSession={renameTab}
-            renameRequestId={renamingId}
-            onRenameRequestHandled={clearRenameRequest}
-            onDuplicateSession={duplicateTab}
-            onHandoffSession={(id) => setHandoffSource(id)}
-            onNewInProject={(cwd) => { setLauncherCwd(cwd || null); setShowLauncher(true) }}
             onOpenPane={(pane, tabId) => {
               if (tabId) selectTab(tabId)
               if (pane === 'changes' || pane === 'github') setPaneDock('right')
               setRightTab(pane)
               setRightOpen(true)
             }}
-            status={{
-              online,
-              battery,
-              saverReason: ecoMode ? 'eco' : manualSaver ? 'saver' : quietHoursActive ? 'quiet' : autoSaverActive ? 'battery' : null,
-              showStats: settings.showSystemStats === true
-            }}
           />
         )}
         {!zenMode && !nightlyShell && (
           <NightlyWorkspaceRail
-            tabs={tabs}
-            activeId={view === 'home' ? null : activeId}
-            accent={accent}
-            activity={agentStates}
+            {...sidebarProps}
             onHome={() => { setHomeView('dashboard'); setView('home') }}
             onOverview={() => setView('overview')}
-            onSelect={selectTab}
-            onNewSession={() => setShowLauncher(true)}
-            onHunt={() => setShowHunt(true)}
-            onSettings={() => setShowSettings(true)}
-            user={identity.currentUser}
-            onLock={identity.lock}
-            onSignOut={identity.signOut}
-            onManageUsers={() => setShowUserManager(true)}
-            onViewProfile={() => setShowProfile(true)}
-            onCloseSession={(id) => closeTab(id)}
-            onRenameSession={renameTab}
-            renameRequestId={renamingId}
-            onRenameRequestHandled={clearRenameRequest}
-            onDuplicateSession={duplicateTab}
-            onHandoffSession={(id) => setHandoffSource(id)}
-            onNewInProject={(cwd) => { setLauncherCwd(cwd || null); setShowLauncher(true) }}
             onCloseProject={(key) => tabsRef.current.filter(t => workspaceKey(t) === key).forEach(t => closeTab(t.id))}
             onOpenPane={(pane, tabId) => { if (tabId) selectTab(tabId); setRightTab(pane); setRightOpen(true) }}
             pinnedProjects={pinnedProjects}
             onTogglePin={togglePinnedProject}
-            status={{
-              online,
-              battery,
-              saverReason: ecoMode ? 'eco' : manualSaver ? 'saver' : quietHoursActive ? 'quiet' : autoSaverActive ? 'battery' : null,
-              showStats: settings.showSystemStats === true
-            }}
           />
         )}
 
@@ -2886,30 +2891,7 @@ export default function App() {
                 style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 5, cursor: 'row-resize', zIndex: 12 }}
               />
               <RightPanel
-                accent={accent}
-                tab={rightTab}
-                onTab={setRightTab}
-                activeCwd={activeTab?.sessionRootCwd || activeTab?.cwd}
-                activeTab={activeTab}
-                providerMeta={nightlyProviderMeta}
-                tabs={tabs}
-                recentSessions={recentSessions}
-                seduciaScope={seduciaScope}
-                seduciaControls={seduciaControls}
-                onLaunch={launchSessions}
-                onRun={runSmartInput}
-                onPrompt={sendAgentPrompt}
-                onFocus={focusAgent}
-                onOpenLauncher={() => setShowLauncher(true)}
-                onClose={() => setRightOpen(false)}
-                onNewTab={(options) => openTab(profiles[0], options)}
-                sshShellId={profileShell(profiles[0])}
-                settings={settings}
-                commandHistory={commandHistory}
-                ghNotifCount={ghNotifCount}
-                onManageUsers={() => setShowUserManager(true)}
-                nightly
-                t3={nightlyShell}
+                {...rightPanelProps}
                 dock="bottom"
                 style={{ width: '100%', height: bottomPaneHeight }}
               />
@@ -2925,30 +2907,7 @@ export default function App() {
               style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, cursor: 'col-resize', zIndex: 10 }}
             />
             <RightPanel
-              accent={accent}
-              tab={rightTab}
-              onTab={setRightTab}
-              activeCwd={activeTab?.sessionRootCwd || activeTab?.cwd}
-              activeTab={activeTab}
-              providerMeta={nightlyProviderMeta}
-              tabs={tabs}
-              recentSessions={recentSessions}
-              seduciaScope={seduciaScope}
-              seduciaControls={seduciaControls}
-              onLaunch={launchSessions}
-              onRun={runSmartInput}
-              onPrompt={sendAgentPrompt}
-              onFocus={focusAgent}
-              onOpenLauncher={() => setShowLauncher(true)}
-              onClose={() => setRightOpen(false)}
-              onNewTab={(options) => openTab(profiles[0], options)}
-              sshShellId={profileShell(profiles[0])}
-              settings={settings}
-              commandHistory={commandHistory}
-              ghNotifCount={ghNotifCount}
-              onManageUsers={() => setShowUserManager(true)}
-              nightly
-              t3={nightlyShell}
+              {...rightPanelProps}
               dock="right"
               style={{ width: rightWidth }}
             />

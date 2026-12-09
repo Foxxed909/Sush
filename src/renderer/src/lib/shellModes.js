@@ -2,8 +2,6 @@
 // helpers so the routing rules (which surface covers the terminals, where the
 // terminal layer sits) are unit-tested rather than buried in App.jsx.
 
-export const UI_CHANNELS = ['nightly', 'stable']
-
 export const SHELL_MODES = [
   { id: 'chat', label: 'Chat', icon: 'sparkles', hint: 'Seducia — orchestrate agents in conversation' },
   { id: 'code', label: 'Code', icon: 'terminal', hint: 'Live terminal with diff panel' },

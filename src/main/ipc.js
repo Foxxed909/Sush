@@ -343,6 +343,36 @@ function firstUsefulLine(text) {
     .find(line => line && !/^\W*$/.test(line)) || ''
 }
 
+// Spawn a CLI with a hard timeout, keeping only the tail of its output.
+// Resolves { error } if it cannot start, { timedOut } on timeout, else { code, out }.
+function runBounded(bin, argv, env, timeoutMs, maxBuf) {
+  const { file, args } = shimSpawnSpec(bin, argv)
+  return new Promise(resolve => {
+    let stdout = ''
+    let stderr = ''
+    let settled = false
+    let child
+    let timer = null
+    const done = (result) => {
+      if (settled) return
+      settled = true
+      if (timer) clearTimeout(timer)
+      try { child?.kill() } catch {}
+      resolve(result)
+    }
+    try {
+      child = spawn(file, args, { windowsHide: true, env: { ...process.env, ...env } })
+    } catch (e) {
+      return done({ error: e.message })
+    }
+    timer = setTimeout(() => done({ timedOut: true }), timeoutMs)
+    child.stdout.on('data', d => { stdout = (stdout + d).slice(-maxBuf) })
+    child.stderr.on('data', d => { stderr = (stderr + d).slice(-maxBuf) })
+    child.on('error', e => done({ error: e.message }))
+    child.on('close', code => done({ code, out: `${stdout}\n${stderr}` }))
+  })
+}
+
 function readCodexHealth(env, { doctor = false } = {}) {
   const home = env.CODEX_HOME || join(homedir(), '.codex')
   const signedIn = existsSync(join(home, 'auth.json'))
@@ -371,56 +401,19 @@ function readCodexHealth(env, { doctor = false } = {}) {
     })
   }
 
-  const { file, args } = shimSpawnSpec(bin, ['doctor'])
-  return new Promise(resolve => {
-    let stdout = ''
-    let stderr = ''
-    let settled = false
-    let child
-    let timer = null
-    const done = (usage) => {
-      if (settled) return
-      settled = true
-      if (timer) clearTimeout(timer)
-      try { child?.kill() } catch {}
-      resolve({ ok: true, usage })
-    }
-    try {
-      child = spawn(file, args, { windowsHide: true, env: { ...process.env, ...env } })
-    } catch (e) {
-      return done({
-        kind: 'health',
-        status: 'doctor failed',
-        note: e.message,
-        signedIn
-      })
-    }
-    timer = setTimeout(() => done({
-      kind: 'health',
-      status: 'doctor timed out',
-      note: 'codex doctor exceeded 45s',
-      signedIn
-    }), 45000)
-    child.stdout.on('data', d => { stdout = (stdout + d).slice(-6000) })
-    child.stderr.on('data', d => { stderr = (stderr + d).slice(-6000) })
-    child.on('error', e => done({
-      kind: 'health',
-      status: 'doctor failed',
-      note: e.message,
-      signedIn
-    }))
-    child.on('close', code => {
-      const out = `${stdout}\n${stderr}`.trim()
-      done({
-        kind: 'health',
-        status: code === 0 ? 'doctor ok' : 'doctor failed',
-        note: signedIn ? 'signed in' : 'not signed in',
-        detail: firstUsefulLine(out) || `codex doctor exited ${code}`,
-        signedIn,
-        doctorCode: code
-      })
-    })
-  })
+  return runBounded(bin, ['doctor'], env, 45000, 6000).then(({ error, timedOut, code, out }) => ({
+    ok: true,
+    usage: error ? { kind: 'health', status: 'doctor failed', note: error, signedIn }
+      : timedOut ? { kind: 'health', status: 'doctor timed out', note: 'codex doctor exceeded 45s', signedIn }
+        : {
+            kind: 'health',
+            status: code === 0 ? 'doctor ok' : 'doctor failed',
+            note: signedIn ? 'signed in' : 'not signed in',
+            detail: firstUsefulLine(out.trim()) || `codex doctor exited ${code}`,
+            signedIn,
+            doctorCode: code
+          }
+  }))
 }
 
 // Gemini and OpenCode do not expose a stable, machine-readable quota API like
@@ -454,60 +447,20 @@ function readCliHealth(provider, env) {
     })
   }
 
-  const { file, args } = shimSpawnSpec(bin, ['--version'])
-  return new Promise(resolve => {
-    let stdout = ''
-    let stderr = ''
-    let settled = false
-    let child
-    let timer = null
-    const done = (usage) => {
-      if (settled) return
-      settled = true
-      if (timer) clearTimeout(timer)
-      try { child?.kill() } catch {}
-      resolve({ ok: true, usage })
-    }
-    try {
-      child = spawn(file, args, { windowsHide: true, env: { ...process.env, ...env } })
-    } catch (e) {
-      return done({
-        kind: 'health',
-        status: 'CLI check failed',
-        note: e.message,
-        healthy: false,
-        configured
-      })
-    }
-    timer = setTimeout(() => done({
-      kind: 'health',
-      status: 'CLI check timed out',
-      note: `${label} did not answer within 10s`,
-      healthy: false,
-      configured
-    }), 10000)
-    child.stdout.on('data', d => { stdout = (stdout + d).slice(-2000) })
-    child.stderr.on('data', d => { stderr = (stderr + d).slice(-2000) })
-    child.on('error', e => done({
-      kind: 'health',
-      status: 'CLI check failed',
-      note: e.message,
-      healthy: false,
-      configured
-    }))
-    child.on('close', code => {
-      const detail = firstUsefulLine(`${stdout}\n${stderr}`)
-      done({
-        kind: 'health',
-        status: code === 0 ? 'CLI ready' : 'CLI check failed',
-        note: configured ? 'slot configuration found' : 'no slot configuration found yet',
-        detail: detail || `${provider} --version exited ${code}`,
-        healthy: code === 0,
-        configured,
-        checkCode: code
-      })
-    })
-  })
+  return runBounded(bin, ['--version'], env, 10000, 2000).then(({ error, timedOut, code, out }) => ({
+    ok: true,
+    usage: error ? { kind: 'health', status: 'CLI check failed', note: error, healthy: false, configured }
+      : timedOut ? { kind: 'health', status: 'CLI check timed out', note: `${label} did not answer within 10s`, healthy: false, configured }
+        : {
+            kind: 'health',
+            status: code === 0 ? 'CLI ready' : 'CLI check failed',
+            note: configured ? 'slot configuration found' : 'no slot configuration found yet',
+            detail: firstUsefulLine(out) || `${provider} --version exited ${code}`,
+            healthy: code === 0,
+            configured,
+            checkCode: code
+          }
+  }))
 }
 
 // Read one account's "usage" by probing the CLI with that slot's env layered on
