@@ -18,7 +18,7 @@ Integration boundaries:
 
 ## Controlled dispatch-count workload
 
-Run: node tools/zero-pty-output-bench.mjs
+Run: `git show 2d01130:tools/zero-pty-output-bench.mjs > tools/zero-pty-output-bench.mjs && node tools/zero-pty-output-bench.mjs` (the script was removed from the tree; this restores it).
 
 Node v22.16.0, Linux x64; deterministic scheduler, 1,000 chunks of 80 UTF-16 code units per session, 1/5/10/20 interleaved sessions. Compare baseline one message per chunk to the actual batcher; assert reconstructed output exactly equals input per session. No live agent calls or OS load generation.
 

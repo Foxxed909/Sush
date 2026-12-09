@@ -11,6 +11,7 @@ The upstream [build run](https://github.com/Foxxed909/Sush/actions/runs/45887703
 Reproducible search microbenchmark:
 
     git show 308deb46d8d59ace4666ded5743880dbdb40d43b:src/main/shell/scrollback.js > /tmp/sush-base.mjs
+    git show 2d01130:tools/zero-bench.mjs > tools/zero-bench.mjs   # removed from the tree; restore to run
     node tools/zero-bench.mjs /tmp/sush-base.mjs
 
 Local Node 22.16.0, Linux x64; 20 live sessions, 60,000 UTF-16 code units per session; warmups, seven alternating-order rounds; median ms per query. Before/after results are deep-compared before timing.
