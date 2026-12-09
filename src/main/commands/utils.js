@@ -106,9 +106,8 @@ export const credits = {
     const bar = ansi.pink('█'.repeat(filled)) + ansi.dim('░'.repeat(width - filled))
     let reset = ''
     try { reset = new Date(c.resetAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) } catch {}
-    // Footer reflects the ACTUAL dictation setup — the old fixed "set a key"
-    // line was wrong once a key existed, and doubly wrong on local whisper.cpp
-    // (which needs no key and spends no credits at all).
+    // Footer reflects the actual dictation setup: local whisper.cpp needs no
+    // key and spends no credits.
     const stt = getSttConfigPublic()
     const footer = stt.provider === 'local'
       ? stt.localStatus?.ready

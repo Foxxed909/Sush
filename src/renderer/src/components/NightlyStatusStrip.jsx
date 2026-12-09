@@ -2,8 +2,7 @@ import React, { useCallback, useState } from 'react'
 import Icon from './Icons'
 import { usePolling } from '../hooks/usePolling'
 
-// What the classic status bar used to say and Nightly stopped saying: the
-// machine is offline, rendering is being throttled (and why), the battery is
+// Only what needs noticing: the machine is offline, rendering is being throttled (and why), the battery is
 // draining. Renders nothing while everything is normal, so the rail stays
 // quiet; CPU/memory are opt-in (Settings > System) because polling has a cost.
 

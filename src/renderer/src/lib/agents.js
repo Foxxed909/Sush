@@ -7,7 +7,7 @@
 // conversation in that directory rather than starting fresh. Only set it for
 // CLIs that actually support resume; agents without it just re-launch fresh.
 //
-// Machine-specific tools no longer live here — add them as CUSTOM agents in
+// Machine-specific tools go in as CUSTOM agents in
 // Settings ▸ Agents (stored per user in localStorage, key 'sush-custom-agents').
 export const BUILTIN_AGENTS = [
   { id: 'shell', label: 'Terminal', command: null, mono: '>_', color: '#8b9bb0', desc: 'Plain shell' },

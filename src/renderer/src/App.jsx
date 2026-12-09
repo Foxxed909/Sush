@@ -525,9 +525,8 @@ export default function App() {
 
   const { quietHoursEnabled, quietHoursStart, quietHoursEnd } = settings
   useEffect(() => {
-    // Quiet hours only force sleep once the user has actually gone idle —
-    // the previous unconditional setSleeping(true) re-slept the app every
-    // 60s tick, fighting anyone typing mid-quiet-hours.
+    // Quiet hours only force sleep once the user has actually gone idle, so
+    // the 60s tick never fights someone typing mid-quiet-hours.
     const QUIET_IDLE_MS = 2 * 60_000
     const sync = () => {
       const active = quietHoursNow({ quietHoursEnabled, quietHoursStart, quietHoursEnd })

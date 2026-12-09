@@ -5,8 +5,7 @@ import { formatCredits } from '../../lib/dictation'
 import { Section, Row, Label, Hint, Segment, Toggle, inputStyle } from './primitives'
 
 // Voice & Dictation — everything spoken, in one place. TTS (Seducia speaks)
-// and Hush (you speak) live together now, INCLUDING Hush's master toggle,
-// which used to hide in "Window" two sections away from its own settings.
+// and Hush (you speak) live together, including Hush's master toggle.
 
 // Play a base64 audio clip once (used by the "Test" button).
 function playB64(base64, mime) {

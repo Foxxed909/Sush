@@ -304,7 +304,7 @@ export const timer = {
     const id = setTimeout(() => {
       activeTimers.delete(key)
       // The command already returned by the time this fires, so the only way to
-      // reach the user is a native notification (was previously a silent no-op).
+      // reach the user is a native notification.
       try {
         if (Notification.isSupported()) {
           new Notification({ title: 'Sush timer', body: `${n}s timer finished`, silent: false }).show()
@@ -375,8 +375,7 @@ export const todo = {
 // ---------- snippet ----------
 // ~/.sush/snippets.json ({ name: command }) is THE snippet store — the
 // `snippet` command, the panel's Snippets tab, and the command palette all
-// read and write this one file (the panel used to keep its own silo in
-// renderer localStorage; the two never saw each other's snippets).
+// read and write this one file.
 function getSnippetPath() {
   return join(homedir(), '.sush', 'snippets.json')
 }
@@ -414,8 +413,7 @@ export const snippet = {
       return ok(ansi.green(`Snippet saved: ${name} -> ${value}`))
     }
 
-    // `snip get <name>` — or just `snip <name>` (the natural muscle-memory
-    // form; previously it errored with usage instead of recalling).
+    // `snip get <name>` — or just `snip <name>`.
     const wanted = sub === 'get' ? name : sub
     if (sub === 'get' || (wanted && !['set', 'del', 'delete'].includes(sub))) {
       if (!wanted) return err('snippet get: missing name')

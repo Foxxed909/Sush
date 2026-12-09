@@ -1365,9 +1365,8 @@ function restoreFromTray() {
     mainWin.show()
     mainWin.focus()
   }
-  // Destroy the icon on restore. It used to live for the rest of the app's
-  // lifetime after a single minimize-to-tray, so the user saw a permanent tray
-  // entry for a window that was plainly visible — and on Windows the stale icon
+  // Destroy the icon on restore, so there is no tray entry for a window that
+  // is plainly visible — and on Windows the stale icon
   // outlived the window on some shells. hideToTray() recreates it on demand.
   try { tray?.destroy() } catch {}
   tray = null
@@ -1486,8 +1485,7 @@ export function registerIpcHandlers(win) {
     if (!win || process.platform !== 'win32') return { ok: false, supported: false }
     const m = ['mica', 'acrylic', 'tabbed'].includes(material) ? material : 'none'
     try {
-      // Transparent only while a material is on; turning it off used to leave
-      // the window transparent with nothing behind it.
+      // Transparent only while a material is on, never with nothing behind it.
       win.setBackgroundColor(m === 'none' ? '#0d0d0d' : '#00000000')
       win.setBackgroundMaterial(m)
       return { ok: true, supported: true }
@@ -1989,7 +1987,7 @@ export function registerIpcHandlers(win) {
   })
 
   // ── Snippets (one store: ~/.sush/snippets.json, shared with the `snippet`
-  // shell command — the panel used to keep a private localStorage silo) ─────
+  // shell command) ─────
   ipcMain.handle('sush:snippets-list', () => {
     const snips = loadSnippets()
     return { ok: true, snippets: Object.entries(snips).map(([name, command]) => ({ name, command: String(command) })) }

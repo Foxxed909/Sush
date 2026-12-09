@@ -75,7 +75,7 @@ export default function SplashScreen({ accent = '#ff6b9d', onDone }) {
   const [exiting, setExiting] = useState(false)
   const [version, setVersion] = useState('')
   // App passes an inline arrow; holding it in a ref keeps a parent re-render
-  // from restarting the timers (which used to stretch the splash).
+  // from restarting the timers and stretching the splash.
   const doneRef = useRef(onDone)
   doneRef.current = onDone
 

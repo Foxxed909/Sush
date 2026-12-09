@@ -18,7 +18,7 @@ import { SECTION_DESCRIPTIONS } from './settings/primitives'
 // The Settings shell: header, searchable nav, scroll-spy, and the sections —
 // each of which lives in its own file under ./settings. The nav array below
 // is rendered in ORDER for both the rail and the body, so the two can never
-// disagree again (the old page listed Plan first but scrolled to AI first).
+// disagree.
 //
 // Search is row-level: the query matches each setting row's rendered text
 // (label, state text, description), not just section names — so "tray",
@@ -44,8 +44,7 @@ const Tile = ({ item, size = 20 }) => (
 const NAV_GROUPS = ['You', 'Agents', 'Workspace']
 const LAST_KEY = 'sush-settings-page'
 
-// One page at a time (the old single scroll ran nine sections and ~55
-// controls together). Searching renders every section and hides rows that
+// One page at a time. Searching renders every section and hides rows that
 // don't match, so a query still finds a control wherever it lives.
 export default function Settings({ settings, onChange, onClose, accent, onEditSushrc, initialPage }) {
   const set = (key, val) => onChange({ ...settings, [key]: val })

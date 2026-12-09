@@ -4,8 +4,7 @@ import { Section, Row, Label, Hint, Toggle, Segment } from './primitives'
 
 // Power — everything battery/CPU shaped in one place. The headline is the
 // performance-mode LADDER: four rungs where each includes everything below
-// it, replacing the old flat pile of eco/saver/lite toggles whose hierarchy
-// only existed in code. Schedules (auto-saver, quiet hours, idle sleep) stay
+// it. Schedules (auto-saver, quiet hours, idle sleep) stay
 // separate rows — they're triggers, not rendering levels.
 
 const MODE_META = {

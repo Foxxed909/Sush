@@ -43,7 +43,7 @@ export function getClaudeLimits() {
 // One tiny-prompt stream-json probe: spawn `claude -p`, feed it "ping", wait
 // for the first rate_limit_event, kill the child before it does real work.
 // Costs (at most) a few tokens. Both public probes below are this helper with
-// different env + event handling — they used to be two 40-line clones.
+// different env + event handling.
 function probeStreamJson({ env, timeoutMsg, onLine, onClose }) {
   const bin = resolveExecutable('claude')
   if (!bin) return Promise.resolve({ ok: false, error: 'The `claude` CLI was not found on your PATH.' })

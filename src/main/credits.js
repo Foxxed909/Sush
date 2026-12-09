@@ -76,8 +76,6 @@ function rollover() {
 // Current tier comes straight from the license module so a redeemed code lifts
 // the allowance immediately. Used seconds persist across a tier change (you
 // don't get spent minutes back by upgrading), but the ceiling moves.
-// (Was previously reverse-mapped from feature slots — broke if TIER_FEATURES
-// numbers ever changed; tierOf() is the source of truth.)
 function currentTier() {
   return tierOf()
 }

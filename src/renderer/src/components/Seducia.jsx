@@ -404,9 +404,7 @@ export default function Seducia({
     rec.onerror = () => setListening(false)
     rec.onend = () => {
       setListening(false)
-      // Re-arm mic in hands-free mode.
-      // Not after the panel has closed (it used to re-arm the mic on a
-      // closed panel).
+      // Re-arm mic in hands-free mode, but not after the panel has closed.
       if (handsFree) setTimeout(() => { if (recognitionRef.current === rec) toggleVoice() }, 400)
     }
     recognitionRef.current = rec
