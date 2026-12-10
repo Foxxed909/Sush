@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Kitsunebi</title>
+  <style>
+    :root { color-scheme: dark; font-family: -apple-system, system-ui, sans-serif; }
+    body { margin: 0; height: 100vh; display: grid; place-items: center; background: #0d0d10; color: #e8e8ee; }
+    main { text-align: center; }
+    h1 { font-weight: 650; letter-spacing: -0.02em; margin: 0 0 8px; }
+    p { color: #9a9aa8; margin: 4px 0; }
+    code { color: #ff9d6b; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>狐火 Kitsunebi</h1>
+    <p id="info">…</p>
+    <p id="echo"></p>
+  </main>
+  <script>
+    (async () => {
+      const k = window.kitsunebi
+      const [version, os] = await Promise.all([k.invoke('app.version'), k.invoke('os.info')])
+      document.getElementById('info').innerHTML = `v<code>${version}</code> on <code>${os.os}/${os.arch}</code>`
+      const off = k.on('test', payload => { document.getElementById('echo').textContent = `event: ${JSON.stringify(payload)}`; off() })
+      const echoed = await k.invoke('echo', { hi: 1 })
+      await k.invoke('app.emitTest', echoed)
+      try { await k.invoke('nope') } catch (e) { console.log('expected:', e.message) }
+      k.ready()
+    })()
+  </script>
+</body>
+</html>

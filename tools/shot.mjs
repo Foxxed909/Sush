@@ -5,7 +5,7 @@
 //
 //   npx electron-vite build && node tools/shot.mjs [outDir]
 //
-// NOTE (docs/archive/PRIVATE.md watchlist): the stub below mirrors the preload surface via
+// NOTE: the stub below mirrors the preload surface via
 // a Proxy — update the explicit entries when a screen needs realistic data,
 // otherwise the Proxy answers `{ ok: true }` and the screen renders empty.
 import { createServer } from 'http'
@@ -20,7 +20,8 @@ const appVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).
 const dist = join(root, 'out', 'renderer')
 const cliArgs = process.argv.slice(2)
 const plansOnly = cliArgs.includes('--plans-only')
-const explicitOutDir = cliArgs.find(arg => arg !== '--plans-only')
+const perfOnly = cliArgs.includes('--perf')
+const explicitOutDir = cliArgs.find(arg => !arg.startsWith('--'))
 const outDir = resolve(explicitOutDir || join(root, 'shots'))
 mkdirSync(outDir, { recursive: true })
 if (!existsSync(join(dist, 'index.html'))) {
@@ -127,8 +128,14 @@ const stub = `
     creditsGet: async () => credits,
     claudeLimitsGet: async () => ({ ok: true, limits: { status: 'allowed', rateLimitType: '', resetsAt: now + 3600e3, sessionPct: 42, weekPct: 18, at: now } }),
     batteryStatus: async () => ({ ok: true, hasBattery: true, percent: 74, charging: false }),
-    startPty: async ({ tabId, cwd, agentId }) => {
-      startRequests.push({ tabId, cwd: cwd || null, agentId: agentId || null })
+    keepAwake: async (on) => !!on,
+    mcpList: async () => ({ ok: true, providers: {
+      claude: { installed: true, servers: [{ name: 'github', transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], url: null, envKeys: ['GITHUB_TOKEN'] }, { name: 'docs', transport: 'http', command: null, args: [], url: 'https://docs.example.dev/mcp', envKeys: [] }] },
+      codex: { installed: true, servers: [{ name: 'playwright', transport: 'stdio', command: 'npx', args: ['@playwright/mcp'], url: null, envKeys: [] }] }
+    } }),
+    machineHealth: async () => ({ loadPerCore: 0.4, memFreePct: 41, disk: { freeGB: 3.2, freePct: 2 } }),
+    startPty: async ({ tabId, cwd, agentId, bootCommand }) => {
+      startRequests.push({ tabId, cwd: cwd || null, agentId: agentId || null, bootCommand: bootCommand || null })
       setTimeout(() => {
         let i = 0
         const drip = () => {
@@ -245,11 +252,6 @@ const stub = `
     sessionStorage.setItem('sush-skip-splash', '1')
     localStorage.setItem('sush-active-user', 'u1')
     localStorage.setItem('u:u1::sush-last-seen-version', '${appVersion}')
-    // The main walk photographs the Stable (Quiet Nights) shell; the Nightly
-    // walk at the end switches channel itself.
-    if (!localStorage.getItem('u:u1::sush-settings')) {
-      localStorage.setItem('u:u1::sush-settings', JSON.stringify({ uiChannel: 'stable' }))
-    }
     localStorage.setItem('u:u1::sush-session-layout', JSON.stringify({
       activeKey: 'powershell:powershell:/home/taylor/sush:sess-demo',
       tabs: [{
@@ -342,6 +344,29 @@ await page.addInitScript(stub)
 // ReferenceError in selectTab shipped unnoticed.
 const pageErrors = []
 page.on('pageerror', e => { pageErrors.push(e.message); console.error('[pageerror]', e.message) })
+// --perf: cold-load the shell N times and report time to an interactive
+// sidebar, script cost and heap. A renderer-only number: Electron's own
+// process start is not in it.
+if (perfOnly) {
+  const runs = []
+  for (let i = 0; i < 7; i++) {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Network.clearBrowserCache')
+    await cdp.send('Performance.enable')
+    const t0 = Date.now()
+    await page.goto(url)
+    await page.locator('.ts-sidebar .ts-row').first().waitFor({ state: 'visible', timeout: 15000 })
+    const ready = Date.now() - t0
+    await page.waitForTimeout(1500)
+    const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value]))
+    const fcp = await page.evaluate(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime || 0)
+    runs.push({ ready, fcp, script: m.ScriptDuration * 1000, layout: m.LayoutDuration * 1000, heap: m.JSHeapUsedSize / 1048576, nodes: m.Nodes })
+    await cdp.detach()
+  }
+  const med = k => runs.map(r => r[k]).sort((a, b) => a - b)[runs.length >> 1]
+  console.log(JSON.stringify({ readyMs: med('ready'), fcpMs: Math.round(med('fcp')), scriptMs: Math.round(med('script')), layoutMs: Math.round(med('layout')), heapMB: +med('heap').toFixed(1), domNodes: med('nodes') }))
+  await browser.close(); server.close(); process.exit(pageErrors.length ? 1 : 0)
+}
 await page.goto(url, { waitUntil: 'networkidle' })
 await page.waitForTimeout(1800)
 
@@ -358,59 +383,25 @@ const shot = async (name) => {
   console.log('✓', name)
 }
 
-// 1 — Home dashboard (the default view). Home should use global chrome,
- // not pretend a shell/session is active.
-const homeChrome = await page.locator('.nightly-topbar').innerText()
-if (homeChrome.includes('Context') || /\bShell\b/.test(homeChrome)) {
-  throw new Error('Nightly Home leaked session telemetry into the global header')
-}
-if (!homeChrome.includes('2 projects') || !homeChrome.includes('3 live sessions')) {
-  throw new Error('Nightly Home did not summarize global project/session state')
-}
+// 1 — Home dashboard (the default view).
 await shot('01-home')
 
-// 2 — Terminal view: click the first session in the rail
+// 2 — Terminal view
 await page.keyboard.press('Control+1').catch(() => {})
 await page.waitForTimeout(1400)
-// The PTY stub deliberately reports /sush/src for every session started in /sush. Project grouping must
-// remain rooted at /sush, so the rail still has exactly two projects.
-if (await page.locator('.nightly-workspace').count() !== 2) {
-  throw new Error('Nightly project identity changed when the live PTY cwd moved')
-}
-const sushWorkspace = page.locator('.nightly-workspace').filter({ hasText: 'sush' }).first()
-if (await sushWorkspace.locator('.nightly-thread-row').count() !== 2) {
-  throw new Error('Nightly split one project into multiple rail groups after cd')
-}
-
-// Project pinning: rail and Home share one persisted source of truth.
-await sushWorkspace.locator('.nightly-workspace-head').click({ button: 'right' })
-const projectMenu = page.locator('.nightly-ctx')
-await projectMenu.waitFor({ state: 'visible' })
-await projectMenu.getByRole('menuitem', { name: 'Pin project' }).click()
-await page.waitForTimeout(200)
-if (!(await sushWorkspace.evaluate(el => el.classList.contains('is-pinned')))) {
-  throw new Error('Nightly project rail did not reflect a pinned project')
-}
-if (!(await sushWorkspace.locator('[aria-label="Pinned project"]').count())) {
-  throw new Error('Nightly project rail did not expose the pinned marker')
-}
-const pinnedState = await page.evaluate(() => JSON.parse(localStorage.getItem('sush-pinned-projects') || '[]'))
-if (!pinnedState.some(item => String(item.cwd || '').includes('/home/taylor/sush'))) {
-  throw new Error('Nightly rail pinning did not persist to the shared Home pin store')
-}
 {
   const rows = await page.locator('[data-tab-id] .xterm-rows').first().innerText().catch(() => '')
   if (!rows.replace(/\s+/g, '').includes('testsuitepassed')) {
-    throw new Error('Nightly terminal mounted but rendered no PTY output')
+    throw new Error('Terminal mounted but rendered no PTY output')
   }
 }
 // Broadcast types into several sessions at once: it must always be visible.
 await page.keyboard.press('Control+Shift+b')
 if (!(await page.locator('.nightly-broadcast').isVisible({ timeout: 2000 }).catch(() => false))) {
-  throw new Error('Nightly topbar hides Broadcast mode while it is on')
+  throw new Error('Header hides Broadcast mode while it is on')
 }
 await page.locator('.nightly-broadcast').click()
-if (await page.locator('.nightly-broadcast').count()) throw new Error('Nightly Broadcast pill did not turn broadcast off')
+if (await page.locator('.nightly-broadcast').count()) throw new Error('Broadcast pill did not turn broadcast off')
 await shot('02-terminal')
 
 // Attention inbox: the bell counts sessions that need the user and lists them.
@@ -420,398 +411,58 @@ await shot('02-terminal')
   // Activity is classified from terminal output over a few seconds.
   await page.waitForFunction(() => /need you/.test(document.querySelector('.nightly-bell')?.getAttribute('aria-label') || '') && !/^No /.test(document.querySelector('.nightly-bell')?.getAttribute('aria-label') || ''), null, { timeout: 15000 }).catch(() => {})
   const label = await bell.getAttribute('aria-label')
-  if (!/need you/.test(label || '') || /^No /.test(label || '')) throw new Error(`Nightly attention bell shows nothing for waiting agents: ${label}`)
+  if (!/need you/.test(label || '') || /^No /.test(label || '')) throw new Error(`Attention bell shows nothing for waiting agents: ${label}`)
   await bell.click()
   const panel = page.locator('.nightly-attention')
   await panel.waitFor({ state: 'visible' })
-  if (!(await panel.locator('.nightly-attention-row').count())) throw new Error('Nightly attention list is empty while the bell has a count')
+  if (!(await panel.locator('.nightly-attention-row').count())) throw new Error('Attention list is empty while the bell has a count')
   await shot('02j-attention')
   await page.keyboard.press('Escape')
   if (!(await page.title()).startsWith('(')) throw new Error('Window title does not carry the attention count')
 }
 
-// Seducia: a model asking to run/launch must stop at the approval card, show the
-// literal command, never pass a model-supplied command line, and run nothing on Skip.
+// Agent lifecycle regression: duplicate + close + reopen must preserve the
+// provider/model/effort identity instead of degrading into a plain shell.
 {
-  const startsBefore = await page.evaluate(() => (window.__sushStartRequests || []).length)
-  await page.locator('.nightly-action-btn', { hasText: 'Seducia' }).click()
-  const input = page.getByPlaceholder('Ask, launch, or command...')
-  await input.waitFor({ state: 'visible' })
-  await input.fill('tidy up the repo')
-  await input.press('Enter')
-  const card = page.locator('.seducia-approval')
-  await card.waitFor({ state: 'visible', timeout: 8000 }).catch(() => {})
-  if (!(await card.isVisible())) throw new Error('Seducia acted on model output without asking first')
-  const text = await card.innerText()
-  if (!text.includes('rm -rf ~/projects')) throw new Error('Approval card does not show the literal command')
-  if (!/2×\s*Claude/.test(text)) throw new Error('Approval card does not describe the launch')
-  if (text.includes('evil.example')) throw new Error('A model-supplied command line reached the approval card')
-  await shot('02l-seducia-approval')
-  await card.getByRole('button', { name: 'Skip' }).click()
-  await page.getByText('Skipped (not approved)').first().waitFor({ state: 'visible', timeout: 5000 })
-  const startsAfter = await page.evaluate(() => (window.__sushStartRequests || []).length)
-  if (startsAfter !== startsBefore) throw new Error('Seducia launched sessions after the user skipped')
-  await page.keyboard.press('Escape')
-  await page.waitForTimeout(300)
-}
-
-// Session management must be reachable with the mouse: hover close button,
-// right-click menu (Rename / Duplicate / Hand off / Copy path / Close) and
-// inline rename. Escape leaves everything as it was.
-{
-  const row = page.locator('.nightly-thread-row').first()
-  await row.hover()
-  if (!(await row.locator('.nightly-thread-close').isVisible())) throw new Error('Nightly rail row shows no close button on hover')
-  await row.click({ button: 'right' })
-  const menu = page.locator('.nightly-ctx')
-  await menu.waitFor({ state: 'visible' })
-  const box = await menu.boundingBox()
-  if (!box || box.x < 0 || box.y < 0 || box.x + box.width > 1440 || box.y + box.height > 900) throw new Error('Nightly session menu is clipped off-screen')
-  for (const label of ['Rename', 'Duplicate', 'Hand off…', 'Copy path', 'Close session']) {
-    if (!(await menu.getByRole('menuitem', { name: new RegExp(label.replace('…', '')) }).count())) throw new Error(`Nightly session menu is missing ${label}`)
+  const latestStart = async () => (await page.evaluate(() => window.__sushStartRequests || [])).at(-1)
+  const expectAgent = async (what) => {
+    const latest = await latestStart()
+    if (latest?.cwd !== '/home/taylor/sush') throw new Error(`${what} spawned from transient cwd: ${latest?.cwd || 'missing'}`)
+    if (!/sonnet/.test(latest?.bootCommand || '') || !/high/.test(latest?.bootCommand || '')) throw new Error(`${what} lost model/effort: ${latest?.bootCommand}`)
   }
-  await shot('02h-session-menu')
-  await menu.getByRole('menuitem', { name: /Rename/ }).click()
-  const rename = page.locator('.nightly-thread-rename')
-  await rename.waitFor({ state: 'visible' })
-  await rename.fill('Renamed agent')
-  await rename.press('Enter')
-  if (!(await page.locator('.nightly-thread-row', { hasText: 'Renamed agent' }).count())) throw new Error('Nightly inline rename did not apply')
-  // Put the name back so the rest of the walk finds the same session.
-  await page.locator('.nightly-thread-row', { hasText: 'Renamed agent' }).dblclick()
-  await page.locator('.nightly-thread-rename').fill('Claude Code')
-  await page.locator('.nightly-thread-rename').press('Enter')
-  const head = page.locator('.nightly-workspace-head').first()
-  await head.click({ button: 'right' })
-  await page.locator('.nightly-ctx').getByRole('menuitem', { name: /Close \d+ session/ }).click()
-  if (!(await page.locator('.nightly-ctx-confirm').isVisible())) throw new Error('Closing a whole project must ask for confirmation')
-  await shot('02i-close-project-confirm')
-  await page.keyboard.press('Escape')
-  if (await page.locator('.nightly-ctx').count()) throw new Error('Escape did not close the rail menu')
-}
-
-// Handoff lineage: a session started by a handoff points back at its source.
-{
-  const source = page.locator('.nightly-thread-row', { hasText: 'Claude Code' }).first()
-  await source.click({ button: 'right' })
-  await page.locator('.nightly-ctx').getByRole('menuitem', { name: /Hand off/ }).click()
-  const submit = page.getByRole('button', { name: 'Hand off', exact: true })
-  await submit.waitFor({ state: 'visible' })
-  await submit.click()
-  const child = page.locator('.nightly-thread-row').filter({ has: page.locator('small.is-lineage', { hasText: '←' }) })
-  await child.first().waitFor({ state: 'visible', timeout: 8000 }).catch(() => {})
-  if (!(await child.count())) throw new Error('Nightly handoff did not mark the new session with its source')
-  if (!(await page.locator('small.is-lineage', { hasText: '→' }).count())) throw new Error('Nightly handoff did not mark the source session')
-  // The handoff must stay inside the project even though the source shell has cd'd.
-  if (await page.locator('.nightly-workspace').count() !== 2) throw new Error('Nightly handoff opened a new project instead of staying in the source project')
-  await shot('02k-handoff-lineage')
-  await child.first().hover()
-  await child.first().locator('.nightly-thread-close').click()
-  await page.waitForTimeout(400)
+  const baseRows = await page.locator('.ts-row').count()
+  await page.keyboard.press('Control+Shift+d')
+  await page.waitForTimeout(700)
+  await expectAgent('Duplicate')
+  if (await page.locator('.ts-row').count() !== baseRows + 1) throw new Error('Duplicate did not create a second session')
+  await page.keyboard.press('Control+w')
+  await page.waitForTimeout(450)
+  await page.keyboard.press('Control+Shift+t')
+  await page.waitForTimeout(750)
+  await expectAgent('Reopen')
+  if (await page.locator('.ts-row').count() !== baseRows + 1) throw new Error('Reopen did not restore the closed agent session')
+  await shot('02a-agent-lifecycle')
+  await page.keyboard.press('Control+w')
+  await page.waitForTimeout(450)
   await page.keyboard.press('Control+1').catch(() => {})
   await page.waitForTimeout(500)
 }
 
-// Agent lifecycle regression: duplicate + close + reopen must preserve the
-// provider/model/effort identity instead of degrading into a plain shell.
-const baseThreadCount = await page.locator('.nightly-thread-row').count()
-await page.keyboard.press('Control+Shift+d')
-await page.waitForTimeout(700)
+// Session drafts must not move to a different agent on a sidebar click.
 {
-  const starts = await page.evaluate(() => window.__sushStartRequests || [])
-  const latest = starts[starts.length - 1]
-  if (latest?.cwd !== '/home/taylor/sush') {
-    throw new Error(`Nightly duplicate spawned from transient cwd: ${latest?.cwd || 'missing'}`)
-  }
-}
-if (await page.locator('.nightly-thread-row').count() !== baseThreadCount + 1) {
-  throw new Error('Nightly duplicate did not create a second session')
-}
-let chromeText = await page.locator('.nightly-topbar').innerText()
-if (!chromeText.includes('sonnet') || !chromeText.includes('high')) {
-  throw new Error('Nightly duplicate lost model/effort metadata')
-}
-await page.keyboard.press('Control+w')
-await page.waitForTimeout(450)
-await page.keyboard.press('Control+Shift+t')
-await page.waitForTimeout(750)
-{
-  const starts = await page.evaluate(() => window.__sushStartRequests || [])
-  const latest = starts[starts.length - 1]
-  if (latest?.cwd !== '/home/taylor/sush') {
-    throw new Error(`Nightly reopen spawned from transient cwd: ${latest?.cwd || 'missing'}`)
-  }
-}
-if (await page.locator('.nightly-thread-row').count() !== baseThreadCount + 1) {
-  throw new Error('Nightly reopen did not restore the closed agent session')
-}
-chromeText = await page.locator('.nightly-topbar').innerText()
-if (!chromeText.includes('sonnet') || !chromeText.includes('high')) {
-  throw new Error('Nightly reopen lost model/effort metadata')
-}
-await shot('02a-agent-lifecycle')
-await page.keyboard.press('Control+w')
-await page.waitForTimeout(450)
-await page.keyboard.press('Control+1').catch(() => {})
-await page.waitForTimeout(500)
-
-// 2b — Account / usage popover in the Nightly title chrome.
-const accountChip = page.locator('.nightly-account-chip').first()
-if (await accountChip.count()) {
-  await accountChip.click()
-  const accountPopover = page.locator('.nightly-account-popover')
-  await accountPopover.waitFor({ state: 'visible' })
-  {
-    const box = await accountPopover.boundingBox()
-    if (!box || box.height < 80 || box.y < 0 || box.y + box.height > 900) {
-      throw new Error('Nightly account popover is mounted but clipped/off-screen')
-    }
-  }
-  await shot('02b-account-usage')
-
-  // Explicit account rotation restarts + resumes the active CLI. The session
-  // must stay inside the same project and keep its model/reasoning selection.
-  const beforeRotateThreads = await page.locator('.nightly-thread-row').count()
-  await accountPopover.getByText('Work', { exact: true }).click()
-  await page.waitForTimeout(900)
-  {
-    const starts = await page.evaluate(() => window.__sushStartRequests || [])
-    const latest = starts[starts.length - 1]
-    if (latest?.cwd !== '/home/taylor/sush') {
-      throw new Error(`Nightly account rotation spawned from transient cwd: ${latest?.cwd || 'missing'}`)
-    }
-  }
-  if (await page.locator('.nightly-thread-row').count() !== beforeRotateThreads) {
-    throw new Error('Nightly account rotation changed the live session count')
-  }
-  chromeText = await page.locator('.nightly-topbar').innerText()
-  if (!chromeText.includes('sonnet') || !chromeText.includes('high')) {
-    throw new Error('Nightly account rotation lost model/reasoning metadata')
-  }
-  if (!chromeText.includes('Work') || !/Work[\s\S]*12%/.test(chromeText)) {
-    throw new Error('Nightly account rotation left stale account/usage metadata in the titlebar')
-  }
-  const activeWorkspace = page.locator('.nightly-workspace.is-active')
-  if (!((await activeWorkspace.locator('.nightly-workspace-name').innerText()).toLowerCase().includes('sush'))) {
-    throw new Error('Nightly account rotation moved the session out of its project')
-  }
-
-  // Re-open and verify the account source of truth actually moved to Work.
-  const rotatedChip = page.locator('.nightly-account-chip').first()
-  await rotatedChip.click()
-  const rotatedPopover = page.locator('.nightly-account-popover')
-  await rotatedPopover.waitFor({ state: 'visible' })
-  const workRow = rotatedPopover.locator('.nightly-account-row').filter({ hasText: 'Work' })
-  if (!(await workRow.evaluate(el => el.classList.contains('is-active')))) {
-    throw new Error('Nightly account rotation did not activate the selected account')
-  }
-  await page.keyboard.press('Escape').catch(() => {})
-  await page.mouse.click(800, 500)
-}
-
-// 2c — Active session model/reasoning control.
-const modelButton = page.locator('.nightly-model-menu > button').first()
-if (await modelButton.count()) {
-  await modelButton.click()
-  const modelPopover = page.locator('.nightly-model-popover')
-  await modelPopover.waitFor({ state: 'visible' })
-  {
-    const box = await modelPopover.boundingBox()
-    if (!box || box.height < 150 || box.x < 0 || box.x + box.width > 1440 || box.y + box.height > 900) {
-      throw new Error('Nightly model popover is mounted but clipped/off-screen')
-    }
-    const modelMeta = await modelPopover.innerText()
-    if (!modelMeta.includes('v2.1.14') || !modelMeta.includes('resume')) {
-      throw new Error('Nightly live model menu did not surface detected provider capability status')
-    }
-  }
-  await shot('02c-model-menu')
-
-  const beforeModelThreads = await page.locator('.nightly-thread-row').count()
-  const modelInput = modelPopover.locator('input').first()
-  await modelInput.fill('opus')
-  const effortSelect = modelPopover.locator('select').first()
-  await effortSelect.selectOption('xhigh')
-  await modelPopover.getByRole('button', { name: 'Apply', exact: true }).click()
-  await page.waitForTimeout(900)
-  {
-    const starts = await page.evaluate(() => window.__sushStartRequests || [])
-    const latest = starts[starts.length - 1]
-    if (latest?.cwd !== '/home/taylor/sush') {
-      throw new Error(`Nightly model restart spawned from transient cwd: ${latest?.cwd || 'missing'}`)
-    }
-  }
-  if (await page.locator('.nightly-thread-row').count() !== beforeModelThreads) {
-    throw new Error('Nightly model restart changed the live session count')
-  }
-  chromeText = await page.locator('.nightly-topbar').innerText()
-  if (!chromeText.includes('opus') || !chromeText.includes('xhigh')) {
-    throw new Error('Nightly model restart did not apply model/reasoning metadata')
-  }
-  const activeWorkspace = page.locator('.nightly-workspace.is-active')
-  if (!((await activeWorkspace.locator('.nightly-workspace-name').innerText()).toLowerCase().includes('sush'))) {
-    throw new Error('Nightly model restart moved the session out of its project')
-  }
-}
-
-// 2d — Workspace layout presets.
-const layoutButton = page.locator('.nightly-layout-menu > button').first()
-if (await layoutButton.count()) {
-  await layoutButton.click()
-  const layoutPopover = page.locator('.nightly-layout-popover')
-  await layoutPopover.waitFor({ state: 'visible' })
-  {
-    const box = await layoutPopover.boundingBox()
-    if (!box || box.height < 120 || box.y < 0 || box.y + box.height > 900) {
-      throw new Error('Nightly layout popover is mounted but clipped/off-screen')
-    }
-  }
-  await shot('02d-layout-menu')
-  await page.locator('.nightly-layout-popover').getByText('Split', { exact: true }).click()
-  await page.waitForTimeout(500)
-  {
-    const tiles = page.locator('[data-nightly-tile="1"]')
-    if (await tiles.count() !== 2) throw new Error('Nightly Split escaped the active project boundary')
-    const workspaces = await tiles.evaluateAll(nodes => [...new Set(nodes.map(n => n.getAttribute('data-nightly-workspace')))])
-    if (workspaces.length !== 1 || !String(workspaces[0] || '').includes('/home/taylor/sush')) {
-      throw new Error('Nightly Split mixed sessions from unrelated projects')
-    }
-  }
-  await shot('02e-split')
-
-  // Switching to another project while Split is active must not drag the old
-  // project's partner into the new workspace.
-  await page.locator('.nightly-thread-row').filter({ hasText: 'Other project shell' }).click()
-  await page.waitForTimeout(650)
-  await layoutButton.click()
-  const focusRow = page.locator('.nightly-layout-popover > button').filter({ hasText: 'One active session' })
-  if (!(await focusRow.evaluate(el => el.classList.contains('is-active')))) {
-    throw new Error('Nightly Split remained active after crossing project boundaries')
-  }
-  await page.keyboard.press('Escape')
-  await page.locator('.nightly-thread-row').filter({ hasText: 'Claude Code' }).first().click()
-  await page.waitForTimeout(450)
-
-  await layoutButton.click()
-  const restoredSplitRow = page.locator('.nightly-layout-popover > button').filter({ hasText: 'Active + recent session' })
-  if (!(await restoredSplitRow.evaluate(el => el.classList.contains('is-active')))) {
-    throw new Error('Nightly did not restore the Sush Split preset after visiting another project')
-  }
-  await page.locator('.nightly-layout-popover').getByText('Grid', { exact: true }).click()
-  await page.waitForTimeout(500)
-  {
-    const tiles = page.locator('[data-nightly-tile="1"]')
-    if (await tiles.count() !== 2) throw new Error('Nightly Grid should tile only the two active-project sessions')
-    const workspaces = await tiles.evaluateAll(nodes => [...new Set(nodes.map(n => n.getAttribute('data-nightly-workspace')))])
-    if (workspaces.length !== 1 || !String(workspaces[0] || '').includes('/home/taylor/sush')) {
-      throw new Error('Nightly Grid mixed sessions from unrelated projects')
-    }
-  }
-  await shot('02f-grid')
-
-  await layoutButton.click()
-  await page.locator('.nightly-layout-popover').getByText('Focus', { exact: true }).click()
-  await page.waitForTimeout(350)
-}
-
-// 2g — Factual Context inspector: model/settings + detected docs + Git + PTY tail.
-const paneButton = page.locator('.nightly-pane-menu > button').first()
-if (await paneButton.count()) {
-  await paneButton.click()
-  await page.locator('.nightly-pane-popover').waitFor({ state: 'visible' })
-  await page.locator('.nightly-pane-popover').getByText('Context', { exact: true }).click()
-  await page.waitForTimeout(650)
-  const contextPane = page.locator('.nightly-inspector').getByText('Context', { exact: true }).first()
-  if (!(await contextPane.count())) throw new Error('Nightly Context pane did not open')
-  const contextText = await page.locator('.nightly-inspector').innerText()
-  if (!contextText.includes('Project root') || !contextText.includes('/home/taylor/sush')) {
-    throw new Error('Nightly Context lost the stable project root')
-  }
-  if (!contextText.includes('Live cwd') || !contextText.includes('/home/taylor/sush/src')) {
-    throw new Error('Nightly Context did not distinguish the live PTY cwd from the project root')
-  }
-  const contextCopy = page.locator('.nightly-inspector').getByRole('button', { name: 'Copy context bundle' })
-  await contextCopy.click()
-  await page.waitForFunction(() => String(window.__lastCopied || '').includes('# Sush workspace context'))
-  const copiedContext = await page.evaluate(() => window.__lastCopied || '')
-  if (!copiedContext.includes('- Project root: /home/taylor/sush')) {
-    throw new Error('Nightly Context bundle lost the stable project root')
-  }
-  if (!copiedContext.includes('- Live cwd: /home/taylor/sush/src')) {
-    throw new Error('Nightly Context bundle lost the live cwd distinction')
-  }
-  if (!copiedContext.includes('does not imply that every source above is loaded into the provider model context window')) {
-    throw new Error('Nightly Context bundle omitted its model-context disclaimer')
-  }
-  await page.locator('.nightly-inspector').getByRole('button', { name: 'Context bundle copied' }).waitFor({ state: 'visible' })
-  await page.locator('.nightly-inspector').getByRole('button', { name: 'Send context to agent' }).click()
-  const contextFilled = await page.locator('.nightly-composer textarea').inputValue()
-  if (!contextFilled.includes('Use this observed Sush workspace context') || !contextFilled.includes('# Sush workspace context')) {
-    throw new Error('Nightly Context Send did not fill the active composer with the bounded bundle')
-  }
-  if (!contextFilled.includes('- Project root: /home/taylor/sush') || !contextFilled.includes('- Live cwd: /home/taylor/sush/src')) {
-    throw new Error('Nightly Context Send lost project/live cwd identity')
-  }
-  await page.waitForFunction(() => document.activeElement?.closest?.('.nightly-composer'), null, { timeout: 3000 }).catch(() => { throw new Error('Nightly Context Send did not focus the composer') })
-  await page.locator('.nightly-composer textarea').fill('')
-  await shot('02g-context')
-
-  // 2h — Same-session Thread: structural turns from the exact live Claude
-  // session, never ANSI scraping or a separate API conversation.
-  await paneButton.click()
-  await page.locator('.nightly-pane-popover').getByText('Thread', { exact: true }).click()
-  await page.waitForTimeout(450)
-  const threadPanel = page.locator('.nightly-inspector')
-  const threadText = await threadPanel.innerText()
-  if (!threadText.includes('Claude session 123e4567') || !threadText.includes('transcript bound')) {
-    throw new Error('Nightly Thread did not bind the hook-captured Claude session')
-  }
-  if (!threadText.includes('Fix the flaky scrollback test') || !threadText.includes('I found the race in the scrollback restore path.')) {
-    throw new Error('Nightly Thread did not render structured user/assistant turns')
-  }
-  if (!threadText.includes('Bash') || !threadText.includes('177 tests passed')) {
-    throw new Error('Nightly Thread did not render structured tool activity')
-  }
-  if (threadText.includes('private reasoning')) {
-    throw new Error('Nightly Thread exposed private reasoning content')
-  }
-  await shot('02h-thread')
-}
-
-// Session drafts must not move to a different agent on a rail click.
-{
+  const row = (name) => page.locator('.ts-row').filter({ hasText: name }).first().locator('.ts-row-surface')
   const composer = page.locator('.nightly-composer textarea')
   await composer.fill('Keep this draft with Claude')
-  await page.locator('.nightly-thread-row').filter({ hasText: 'Codex Review' }).click()
+  await row('Codex Review').click()
   if (await composer.inputValue()) throw new Error('Composer leaked a Claude draft into Codex')
   await composer.fill('Keep this draft with Codex')
-  await page.locator('.nightly-thread-row').filter({ hasText: 'Claude Code' }).first().click()
+  await row('Claude Code').click()
   if (await composer.inputValue() !== 'Keep this draft with Claude') throw new Error('Composer lost its per-session draft')
   await composer.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', {
     key: 'Enter', code: 'Enter', isComposing: true, bubbles: true, cancelable: true
   })))
   if (await composer.inputValue() !== 'Keep this draft with Claude') throw new Error('IME composition submitted a prompt')
   await composer.fill('')
-}
-
-// Switching away and back while Thread reads are delayed must show a fresh
-// waiting state, never cached turns from the previous mount.
-{
-  await page.evaluate(() => {
-    window.__originalThreadRead = window.sush.threadRead
-    window.sush.threadRead = () => new Promise(resolve => { window.__resolveThreadRead = resolve })
-  })
-  await page.locator('.nightly-thread-row').filter({ hasText: 'Codex Review' }).click()
-  await page.locator('.nightly-thread-row').filter({ hasText: 'Claude Code' }).first().click()
-  const panel = page.locator('.nightly-inspector')
-  if ((await panel.innerText()).includes('I found the race in the scrollback restore path.')) {
-    throw new Error('Thread displayed stale turns while the active session read was pending')
-  }
-  await page.evaluate(async () => {
-    const original = window.__originalThreadRead
-    window.sush.threadRead = original
-    window.__resolveThreadRead?.(await original({}))
-  })
 }
 
 // 3 — Command palette
@@ -822,121 +473,12 @@ await page.locator('.nightly-composer textarea').evaluate(el => el.focus())
 await page.keyboard.press('Escape')
 await page.locator('input[placeholder="Search commands and actions..."]').waitFor({ state: 'detached' })
 
-// 4 — Nightly Overview (Mission Control evolved into a canvas layout)
-await page.locator('.nightly-rail-actions').getByRole('button', { name: 'Overview', exact: true }).click()
-await shot('04-overview')
-
-// Return to the active session, then open the focused contextual inspector.
-await page.keyboard.press('Control+1').catch(() => {})
-await page.waitForTimeout(500)
-
-// 5 — Focused right inspector
-await page.keyboard.press('Control+b')
-await page.waitForTimeout(250)
-{
-  const center = await page.locator('.nightly-topbar-center').boundingBox()
-  const actions = await page.locator('.nightly-topbar-actions').boundingBox()
-  if (center && actions && center.x + center.width > actions.x + 1) {
-    throw new Error('Nightly topbar metadata overlaps its action controls with the inspector open')
-  }
-}
-await shot('05-inspector')
-await page.keyboard.press('Control+b')
-await page.waitForTimeout(250)
-
-// 5a — Nightly workspace pane picker + local Notes pane.
-// Reuse the pane button locator declared in the earlier Context-pane check.
-await paneButton.click()
-await page.locator('.nightly-pane-popover').waitFor({ state: 'visible' })
-await shot('05a-pane-picker')
-await page.locator('.nightly-pane-popover').getByText('Notes', { exact: true }).click()
-await page.locator('.nightly-inspector').waitFor({ state: 'visible' })
-await page.waitForTimeout(350)
-if (!(await page.locator('.nightly-inspector').getByText('Memory', { exact: true }).count())) {
-  throw new Error('Nightly Notes pane did not route to the workspace memory host')
-}
-await shot('05b-notes-pane')
-
-// Stack this project's Notes below the terminal.
-await paneButton.click()
-const panePopover = page.locator('.nightly-pane-popover')
-await panePopover.getByRole('button', { name: 'Bottom', exact: true }).click()
-await page.waitForTimeout(350)
-if (await page.locator('.nightly-inspector[data-nightly-dock="bottom"]').count() !== 1) {
-  throw new Error('Nightly did not stack the Sush pane below the terminal')
-}
-await shot('05c-notes-bottom')
-
-// The other project keeps a separate default/right dock and chooses Files.
-await page.locator('.nightly-thread-row').filter({ hasText: 'Other project shell' }).click()
-await page.waitForTimeout(450)
-await paneButton.click()
-await page.locator('.nightly-pane-popover').getByText('Files', { exact: true }).click()
-await page.waitForTimeout(300)
-if (!(await page.locator('.nightly-inspector [data-tab="files"]').count())) {
-  throw new Error('Nightly Files pane did not become active for the other project')
-}
-if (await page.locator('.nightly-inspector[data-nightly-dock="right"]').count() !== 1) {
-  throw new Error('Nightly other project inherited the Sush bottom dock')
-}
-await shot('05d-files-right')
-
-// Switching back to Sush must restore Notes + Bottom, not inherit Files + Right.
-await page.locator('.nightly-thread-row').filter({ hasText: 'Claude Code' }).click()
-await page.waitForTimeout(500)
-if (!(await page.locator('.nightly-inspector').getByText('Memory', { exact: true }).count())) {
-  throw new Error('Nightly did not restore the Sush workspace Notes pane')
-}
-if (await page.locator('.nightly-inspector[data-nightly-dock="bottom"]').count() !== 1) {
-  throw new Error('Nightly did not restore the Sush workspace bottom dock')
-}
-await shot('05e-pane-dock-restore')
-
-// Changes pane: inline per-file diff, and Send to agent fills (never submits) the composer.
-{
-  // Right dock gives the diff room to breathe; restored to Bottom afterwards.
-  await paneButton.click()
-  await page.locator('.nightly-pane-popover').getByText('Right', { exact: true }).click()
-  if (!(await page.locator('.nightly-pane-popover').isVisible())) await paneButton.click()
-  await page.locator('.nightly-pane-popover').getByText('Changes', { exact: true }).click()
-  await page.waitForTimeout(500)
-  await page.locator('.changes-diff-btn').first().click()
-  await page.locator('.changes-file-diff .changes-diff').waitFor({ state: 'visible' })
-  if (!(await page.locator('.changes-diff .is-add').count()) || !(await page.locator('.changes-diff .is-del').count())) {
-    throw new Error('Nightly diff view does not distinguish added and removed lines')
-  }
-  await shot('05f-changes-diff')
-  await page.getByRole('button', { name: 'Send to agent' }).click()
-  const filled = await page.locator('.nightly-composer textarea').inputValue()
-  if (!filled.includes('Please review my changes') || !filled.includes('```diff')) throw new Error('Send to agent did not fill the composer with the diff')
-  await page.waitForFunction(() => document.activeElement?.closest?.('.nightly-composer'), null, { timeout: 3000 }).catch(() => { throw new Error('Send to agent did not focus the composer') })
-  await page.locator('.nightly-composer textarea').fill('')
-  await paneButton.click()
-  await page.locator('.nightly-pane-popover').getByText('Notes', { exact: true }).click()
-  if (!(await page.locator('.nightly-pane-popover').isVisible())) await paneButton.click()
-  await page.locator('.nightly-pane-popover').getByText('Bottom', { exact: true }).click()
-  await page.keyboard.press('Escape')
-  await page.waitForTimeout(400)
-}
-await page.keyboard.press('Control+b')
-await page.waitForTimeout(200)
-
-// Save Split for this project; the reload assertion below verifies that the
-// preset reconstructs from a stable session key rather than a runtime tab id.
-await layoutButton.click()
-await page.locator('.nightly-layout-popover').getByText('Split', { exact: true }).click()
-await page.waitForTimeout(450)
-if (await page.locator('[data-nightly-tile="1"]').count() !== 2) {
-  throw new Error('Nightly could not enter the Split preset before persistence test')
-}
-await shot('05e-saved-split')
-
 // 6 — Settings
 await page.keyboard.press('Control+,')
 await page.locator('.st-root').waitFor({ state: 'visible', timeout: 5000 })
 await page.locator('.st-nav-item', { hasText: 'Profile & plan' }).click()
 await shot('06-settings')
-for (const [label, name] of [['Appearance', '06a-settings-appearance'], ['Terminal', '06b-settings-terminal'], ['Agents', '06c-settings-agents'], ['Performance', '06d-settings-performance'], ['Finance', '06f-settings-finance']]) {
+for (const [label, name] of [['Appearance', '06a-settings-appearance'], ['Terminal', '06b-settings-terminal'], ['Agents', '06c-settings-agents'], ['Performance', '06d-settings-performance'], ['Finance', '06f-settings-finance'], ['Tools (MCP)', '06g-settings-tools']]) {
   await page.locator('.st-nav-item', { hasText: label }).first().click()
   await page.waitForTimeout(250)
   if ((await page.locator('.st-section').count()) !== 1) throw new Error(`Settings page ${label} did not render alone`)
@@ -946,6 +488,16 @@ await page.locator('.st-search input').fill('wallpaper')
 await page.waitForTimeout(250)
 if (!(await page.locator('.st-row:visible').count())) throw new Error('Settings search found nothing for "wallpaper"')
 await shot('06e-settings-search')
+// Tools lists each agent's MCP servers and offers the other agent's.
+await page.locator('.st-search input').fill('')
+await page.locator('.st-nav-item', { hasText: 'Tools (MCP)' }).first().click()
+await page.locator('.mcp-row', { hasText: 'github' }).waitFor({ state: 'visible', timeout: 4000 })
+if (!(await page.locator('.mcp-import button', { hasText: 'playwright' }).count())) throw new Error('Tools does not offer servers from the other agent')
+// Interface preferences restyle the app through its tokens.
+await page.locator('.st-nav-item', { hasText: 'Appearance' }).first().click()
+await page.locator('.st-segment button', { hasText: 'Compact' }).click()
+if (await page.evaluate(() => document.documentElement.dataset.density) !== 'compact') throw new Error('Density preference did not apply')
+await page.locator('.st-segment button', { hasText: 'Comfortable' }).click()
 await page.locator('.st-search input').fill('')
 await page.locator('.st-nav-item', { hasText: 'Profile & plan' }).click()
 await page.keyboard.press('Escape')
@@ -981,19 +533,9 @@ if (plansOnly) {
 // a stale backdrop can never mask the next visual assertion.
 await page.reload({ waitUntil: 'networkidle' })
 await page.waitForTimeout(1200)
-if (await page.locator('.nightly-workspace').count() !== 2) {
-  throw new Error('Nightly project root was not preserved across persisted session reload')
+if (await page.locator('.ts-project-group').count() !== 2) {
+  throw new Error('Project roots were not preserved across persisted session reload')
 }
-
-if (await page.locator('[data-nightly-tile="1"]').count() !== 2) {
-  throw new Error('Nightly saved Split preset was not restored after reload')
-}
-await shot('07b-restored-split')
-
-// Keep the launcher screenshot calm after proving the saved preset.
-await layoutButton.click()
-await page.locator('.nightly-layout-popover').getByText('Focus', { exact: true }).click()
-await page.waitForTimeout(300)
 
 // 8 — New session launcher with provider model/reasoning controls visible.
 await page.keyboard.press('Control+Shift+n')
@@ -1040,25 +582,20 @@ await shot('11-users')
 await page.getByText('Start fresh…', { exact: true }).click()
 await shot('12-fresh-start')
 
-// ── Nightly channel (T3-style shell) ────────────────────────────────────────
-// Same sessions, new arrangement: Chat · Code · Thread · Agents · Office, and
+// ── Shell modes ─────────────────────────────────────────────────────────────
+// Same sessions, five arrangements: Chat · Code · Thread · Agents · Office, and
 // no terminal may remount while switching between them.
 {
   await page.evaluate(() => {
-    const key = 'u:u1::sush-settings'
-    const prev = JSON.parse(localStorage.getItem(key) || '{}')
-    localStorage.setItem(key, JSON.stringify({ ...prev, uiChannel: 'nightly' }))
     localStorage.setItem('u:u1::sush-shell-mode', 'code')
     localStorage.setItem('u:u1::sush-right-open', '0')
   })
   await page.reload({ waitUntil: 'networkidle' })
   await page.waitForTimeout(1800)
-  if (!(await page.locator('.shell-header').isVisible())) throw new Error('Nightly channel did not render the T3 shell header')
-  if (await page.locator('.nightly-topbar').count()) throw new Error('Nightly channel still rendered the Stable topbar')
+  if (!(await page.locator('.shell-header').isVisible())) throw new Error('App did not render the T3 shell header')
   // Directory → sessions tree: one group per project, every thread inside it.
   if (await page.locator('.ts-project-group').count() !== 2) throw new Error('Nightly sidebar does not group threads by directory')
   if (await page.locator('.ts-row').count() !== 3) throw new Error('Nightly sidebar does not list every thread')
-  if (await page.locator('.nightly-workspace').count()) throw new Error('Nightly sidebar rendered the Stable rail')
   const otherHead = page.locator('.ts-project-head', { hasText: 'other-project' })
   await otherHead.click()
   await page.waitForTimeout(400)
@@ -1073,6 +610,39 @@ await shot('12-fresh-start')
   await page.mouse.move(900, 500)
   await page.waitForTimeout(400)
   if (await otherHead.getAttribute('aria-expanded') !== 'true') throw new Error('Clicking a peeked project did not pin it open')
+  // Snooze a thread: it leaves its project for the Snoozed shelf, then wakes.
+  {
+    const otherRow = page.locator('.ts-project-group', { hasText: 'other-project' }).locator('.ts-row-surface').first()
+    await otherRow.click({ button: 'right' })
+    await page.locator('.nightly-ctx [role="menuitem"]', { hasText: 'Snooze until it needs me' }).click()
+    const shelf = page.locator('.ts-shelf-head', { hasText: 'Snoozed' })
+    await shelf.waitFor({ state: 'visible', timeout: 3000 })
+    if (await page.locator('.ts-project-group').count() !== 1) throw new Error('Snoozing did not take the thread out of its project')
+    await shelf.click()
+    await page.waitForTimeout(400)
+    await shot('n0c-sidebar-snoozed')
+    await page.locator('.ts-shelf .ts-row-surface').first().click({ button: 'right' })
+    await page.locator('.nightly-ctx [role="menuitem"]', { hasText: 'Wake' }).click()
+    await page.waitForTimeout(300)
+    if (await shelf.count()) throw new Error('Waking a snoozed thread did not bring it back')
+  }
+  // The stubbed disk is nearly full: the status strip says so.
+  if (!(await page.locator('.nightly-status-item', { hasText: 'GB free' }).count())) throw new Error('Status strip did not warn about a nearly full disk')
+  // Side chat: a fresh session beside a thread, labelled with where it came from.
+  {
+    const before = await page.locator('.ts-row').count()
+    await page.locator('.ts-row', { hasText: 'Claude Code' }).first().locator('.ts-row-surface').click({ button: 'right' })
+    await page.locator('.nightly-ctx [role="menuitem"]', { hasText: 'Side chat' }).click()
+    await page.locator('.ts-row', { hasText: 'Side chat · Claude Code' }).waitFor({ state: 'visible', timeout: 4000 })
+    if (await page.locator('.ts-row').count() !== before + 1) throw new Error('Side chat did not open one new thread')
+    if (!(await page.locator('.ts-row-sub', { hasText: 'side of Claude Code' }).count())) throw new Error('Side chat row does not link back to its thread')
+    await shot('n0d-side-chat')
+    await page.locator('.ts-row', { hasText: 'Side chat · Claude Code' }).first().locator('.ts-row-surface').click({ button: 'right' })
+    await page.locator('.nightly-ctx [role="menuitem"]', { hasText: 'Close thread' }).click()
+    const confirm = page.locator('.nightly-ctx-confirm .is-danger')
+    if (await confirm.count()) await confirm.click()
+    await page.waitForTimeout(500)
+  }
   await page.keyboard.press('Control+1')
   await page.waitForTimeout(1400)
   const modeActive = async (label) => (await page.locator('.shell-modes button.is-active').getAttribute('data-mode')) === label.toLowerCase()
@@ -1328,18 +898,21 @@ await shot('12-fresh-start')
   await page.keyboard.up('w')
   await page.waitForTimeout(400)
   await shot('n7-office-walk')
-
-  // Channel switch is instant and keeps every terminal alive (shot() asserts).
-  await page.keyboard.press('Alt+2')
-  await page.waitForTimeout(500)
-  await page.locator('.nightly-profile-trigger').click()
-  await page.locator('.nightly-profile-channel').click()
-  await page.locator('.nightly-topbar').waitFor({ state: 'visible', timeout: 5000 })
-  await shot('n8-back-to-stable')
-  await page.locator('.shell-channel.is-stable').click()
-  await page.locator('.shell-header').waitFor({ state: 'visible', timeout: 5000 })
 }
 
+// A popped-out thread renders its own window: title bar plus that terminal.
+{
+  const pop = await browser.newPage({ viewport: { width: 820, height: 560 }, deviceScaleFactor: 2 })
+  pop.on('pageerror', e => { pageErrors.push(e.message); console.error('[pageerror]', e.message) })
+  await pop.addInitScript(stub)
+  await pop.goto(`${url}#popout=tab-1&title=Claude%20Code`)
+  await pop.locator('.popout-bar', { hasText: 'Claude Code' }).waitFor({ state: 'visible', timeout: 8000 })
+  await pop.locator('.popout-body .xterm').waitFor({ state: 'attached', timeout: 8000 })
+  await pop.waitForTimeout(600)
+  await pop.screenshot({ path: join(outDir, 'p1-popout-thread.png') })
+  console.log('✓ p1-popout-thread')
+  await pop.close()
+}
 await browser.close()
 server.close()
 if (pageErrors.length) {

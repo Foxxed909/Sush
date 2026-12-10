@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activeShellMode, modeFromShortcut, normalizeChannel, normalizeShellMode, terminalPlacement
+  activeShellMode, modeFromShortcut, normalizeShellMode, terminalPlacement
 } from '../src/renderer/src/lib/shellModes.js'
 import { isAppChord, setShellChords } from '../src/renderer/src/lib/keymap.js'
 import { describeToolUse, groupThreadTurns, workSummary } from '../src/renderer/src/lib/threadTurns.js'
@@ -9,9 +9,7 @@ const claude = { id: 't1', agentId: 'claude', threadBridge: true, cwd: '/repo/a'
 const codex = { id: 't2', agentId: 'codex', cwd: '/repo/a', label: 'Codex' }
 
 describe('Nightly shell modes', () => {
-  it('defaults to the Nightly channel and Code mode', () => {
-    expect(normalizeChannel(undefined)).toBe('nightly')
-    expect(normalizeChannel('stable')).toBe('stable')
+  it('defaults to Code mode', () => {
     expect(normalizeShellMode('office')).toBe('office')
     expect(normalizeShellMode('agents')).toBe('code')   // Agents is the Overview view, never persisted
     expect(normalizeShellMode('bogus')).toBe('code')
@@ -23,7 +21,7 @@ describe('Nightly shell modes', () => {
   })
 
   it('keeps the terminal layer mounted and only moves it', () => {
-    const base = { channel: 'nightly', view: 'terminal', drawerOpen: true }
+    const base = { view: 'terminal', drawerOpen: true }
     expect(terminalPlacement({ ...base, mode: 'code', activeTab: claude })).toBe('full')
     expect(terminalPlacement({ ...base, mode: 'thread', activeTab: claude })).toBe('drawer')
     expect(terminalPlacement({ ...base, mode: 'thread', activeTab: claude, drawerOpen: false })).toBe('hidden')
@@ -31,7 +29,6 @@ describe('Nightly shell modes', () => {
     expect(terminalPlacement({ ...base, mode: 'thread', activeTab: codex })).toBe('full')
     expect(terminalPlacement({ ...base, mode: 'chat', activeTab: codex })).toBe('hidden')
     expect(terminalPlacement({ ...base, mode: 'office', activeTab: codex })).toBe('hidden')
-    expect(terminalPlacement({ ...base, channel: 'stable', mode: 'office', activeTab: codex })).toBe('full')
     expect(terminalPlacement({ ...base, mode: 'office', activeTab: codex, officeFocus: 't2' })).toBe('monitor')
     expect(terminalPlacement({ ...base, mode: 'office', activeTab: codex, officeFocus: 't1' })).toBe('hidden')
   })
@@ -225,6 +222,32 @@ describe('Thread sidebar', () => {
     expect(compactTimeLabel(now - 3000, now)).toBe('now')
     expect(rowStatus('waiting')).toMatchObject({ label: 'Needs input' })
     expect(rowStatus('idle')).toBeNull()
+  })
+
+  it('shelves snoozed threads until they need you or the snooze ends', async () => {
+    const { sidebarSections } = await import('../src/renderer/src/lib/shellSidebar.js')
+    const { isSnoozed, snoozeOptions } = await import('../src/renderer/src/lib/threadMarks.js')
+    const now = Date.now()
+    const tabs = [{ id: 'a', cwd: '/p', startedAt: now }, { id: 'b', cwd: '/p', startedAt: now - 1 }, { id: 'c', cwd: '/p', startedAt: now - 2 }]
+    const snoozed = { a: 0, b: now + 60000, c: now - 1 }
+    const s = sidebarSections(tabs, { snoozed, now })
+    expect(s.snoozed.map(t => t.id)).toEqual(['a', 'b'])
+    expect(s.active.map(t => t.id)).toEqual(['c'])
+    // A snoozed thread that needs you comes straight back.
+    expect(sidebarSections(tabs, { snoozed, now, activity: { a: 'waiting' } }).snoozed.map(t => t.id)).toEqual(['b'])
+    expect(isSnoozed(snoozed, 'c', now)).toBe(false)
+    expect(isSnoozed(snoozed, 'a', now)).toBe(true)
+    expect(snoozeOptions(now).at(-1)).toMatchObject({ id: 'needed', until: 0 })
+  })
+
+  it('finds the next thread that needs you, wrapping and skipping settled ones', async () => {
+    const { nextNeedingTab } = await import('../src/renderer/src/lib/shellSidebar.js')
+    const tabs = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd', status: 'exited' }]
+    const activity = { a: 'waiting', b: 'working', c: 'error', d: 'error' }
+    expect(nextNeedingTab(tabs, activity, 'a')?.id).toBe('c')
+    expect(nextNeedingTab(tabs, activity, 'c')?.id).toBe('a')
+    expect(nextNeedingTab(tabs, activity, 'b', new Set(['c']))?.id).toBe('a')
+    expect(nextNeedingTab(tabs, { a: 'waiting' }, 'a')).toBeNull()
   })
 })
 

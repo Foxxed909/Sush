@@ -1,0 +1,8 @@
+[package]
+name = "kitsunebi"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+kitsunebi-core = { version = "0.1.0", path = "../kitsunebi-core" }
+serde_json = "1.0.157"

@@ -1,10 +1,10 @@
 import { launchAgent } from './launch.mjs'
-import { homedir } from 'node:os'
 import { basename } from 'node:path'
 import { ACCENT, MUTED, logoLines } from './logo.mjs'
 import { bold, center, padEnd, paint, reset, screen, truncate, width } from './ansi.mjs'
 import { AGENTS, agentById, commandFor, effortLabel, effortsFor, modelLabel, modelsFor, permissionLabel, permissionsFor } from './agents.mjs'
 import { loadState, saveState } from './state.mjs'
+import { shortPath } from './board.mjs'
 
 export const TAGLINE = 'quietly in your terminal'
 const BORDER = '#5a3a4f'
@@ -24,11 +24,6 @@ function fitJoin(items, sep, cols) {
   let list = items.slice()
   while (list.length > 1 && width(list.join(sep)) > cols - 2) list = list.slice(0, -1)
   return list.join(sep)
-}
-
-function shortPath(p) {
-  const h = homedir()
-  return p && p.startsWith(h) ? '~' + p.slice(h.length) : (p || '')
 }
 
 // Pure: the whole screen as a string, given state and terminal size.

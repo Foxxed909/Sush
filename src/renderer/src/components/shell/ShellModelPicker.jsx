@@ -4,6 +4,7 @@ import Icon from '../Icons'
 import NightlyAnchoredPopover from '../NightlyAnchoredPopover'
 import ProviderLogo from '../ProviderLogo'
 import { agentById } from '../../lib/agents'
+import { readStoredArray } from '../../lib/storage'
 import { budgetRange, clampBudget, geminiThreshold, loadContextBudget, saveContextBudget } from '../../lib/contextBudget'
 import {
   CONTEXT_COMMANDS, contextWindowFor, formatTokens, PICKER_PROVIDERS, effortLabelFor, effortOptionsFor, modelSpecFor, permissionLabel, permissionModesFor, pickerModelLabel, pickerRows, providerCapabilities
@@ -13,18 +14,13 @@ import {
 // ModelPickerContent and CompactComposerControlsMenu (MIT, (c) 2026 T3 Tools
 // Inc.): a quiet "model ▾" control opening a provider rail + searchable model
 // list, and a "…" menu for reasoning. Changing the model of a live session
-// restarts its CLI and resumes the conversation (same as Stable); choosing
+// restarts its CLI and resumes the conversation; choosing
 // another provider starts a new thread instead of pretending to switch.
 
 const FAVORITES_KEY = 'sush-shell-model-favorites'
 
 function loadFavorites() {
-  try {
-    const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]')
-    return new Set(Array.isArray(value) ? value : [])
-  } catch {
-    return new Set()
-  }
+  return new Set(readStoredArray(FAVORITES_KEY))
 }
 
 function ProviderMark({ provider, size = 16 }) {

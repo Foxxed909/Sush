@@ -143,8 +143,7 @@ export function getStreamer(settings = {}) {
 }
 
 // One-shot text completion via the logged-in CLI, for the small AI helpers
-// (commit messages, command explainer) that used to hit the Anthropic/OpenAI
-// APIs with a pasted key. `limitPolicy: 'never'` — a helper shouldn't burn an
+// (commit messages, command explainer). `limitPolicy: 'never'` — a helper shouldn't burn an
 // account rotation. Returns the trimmed reply, or null on failure.
 export async function cliComplete(prompt, { cwd, engine = 'auto' } = {}) {
   if (typeof window === 'undefined' || !window.sush?.seduciaCli) return null

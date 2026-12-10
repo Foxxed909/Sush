@@ -321,10 +321,6 @@ export function sweepThreadEventFiles(userData) {
   return removed
 }
 
-export function readClaudeThread(userData, tabId, { roots } = {}) {
-  return readThread(userData, tabId, { roots, provider: 'claude' })
-}
-
 // Per-provider transcript rules: which file names a session's own log may
 // have, and how to turn it into Thread items.
 const TRANSCRIPTS = {

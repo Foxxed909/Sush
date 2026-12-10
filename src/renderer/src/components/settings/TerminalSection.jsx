@@ -15,7 +15,7 @@ const CURSORS = ['block', 'bar', 'underline']
 // Right-panel tab chooser: tap a chip to show/hide that tab in the sidebar
 // strip. Agent stays mandatory (it's the panel's whole point). Stored as a
 // hidden-list so new tabs Sush ships appear by default.
-function PanelTabChooser({ accent, settings, set }) {
+function PanelTabChooser({ settings, set }) {
   const hidden = new Set(Array.isArray(settings.hiddenPanelTabs) ? settings.hiddenPanelTabs : DEFAULT_HIDDEN_TABS)
   const toggle = (id) => {
     const next = new Set(hidden)
@@ -85,7 +85,6 @@ export default function TerminalSection({ accent, settings, set }) {
       <Row>
         <Label>Cursor style</Label>
         <Segment
-          accent={accent}
           value={settings.cursorStyle ?? 'block'}
           options={CURSORS.map(c => [c, c])}
           onChange={(c) => set('cursorStyle', c)}
@@ -126,7 +125,7 @@ export default function TerminalSection({ accent, settings, set }) {
         />
         <Hint>Opt-in because it reads the process table. Power saver and focus mode turn it off automatically.</Hint>
       </Row>
-      <PanelTabChooser accent={accent} settings={settings} set={set} />
+      <PanelTabChooser settings={settings} set={set} />
     </Section>
   )
 }

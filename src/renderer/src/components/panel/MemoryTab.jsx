@@ -57,7 +57,6 @@ function MemoryTab({ accent, cwd }) {
     return (
       <div className="flex flex-col" style={{ height: '100%' }}>
         <TabHeader
-          accent={accent}
           icon="book"
           title={selected.name}
           sub=".sushmemory"
@@ -82,7 +81,6 @@ function MemoryTab({ accent, cwd }) {
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
       <TabHeader
-        accent={accent}
         icon="book"
         title="Memory"
         sub={notes ? `${notes.length} note${notes.length === 1 ? '' : 's'} · .sushmemory` : 'BridgeMemory'}

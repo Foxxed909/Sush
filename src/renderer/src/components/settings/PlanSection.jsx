@@ -6,7 +6,7 @@ import { loadCustomAgents, saveCustomAgents } from '../../lib/agents'
 import { Section, Row, Label, Hint } from './primitives'
 
 // Plan summary + preferences backup. Full pricing wall (PlansPage) is soft-retired
-// for solo use — see docs/ladder-pricing-tier-layout.md. Unlock codes still work.
+// for solo use. Unlock codes still work.
 
 function BackupRow({ accent, settings, onChange }) {
   const fileRef = useRef(null)

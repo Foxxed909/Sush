@@ -52,7 +52,6 @@ function SshTab({ accent, onNewTab, onRun, shellId = 'powershell' }) {
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
       <TabHeader
-        accent={accent}
         icon="lock"
         title="SSH Profiles"
         sub={`${profiles.length} saved`}

@@ -57,11 +57,9 @@ function Avatar({ user, size = 64, ring = true, dim = false }) {
 }
 
 // The dots ARE the PIN display — the actual input is visually hidden behind
-// them (the old screen showed dots AND a password field: two representations
-// of the same four digits). `phase` drives the feel: each typed digit pops,
-// busy pulses the filled dots in a wave, error fills them red and shakes the
-// row (while they're still filled — the old code emptied first, so you
-// watched empty circles wiggle), success flashes them accent.
+// them. `phase` drives the feel: each typed digit pops, busy pulses the filled
+// dots in a wave, error shakes the row while the dots are still filled red,
+// success flashes them accent.
 function PinDots({ length, max = 8, phase, accent }) {
   const count = Math.max(4, Math.min(max, Math.max(length, 4)))
   const fillColor = phase === 'error' ? '#ff5370' : phase === 'success' ? (accent || 'var(--text-1)') : 'var(--text-1)'
@@ -87,8 +85,7 @@ function PinDots({ length, max = 8, phase, accent }) {
   )
 }
 
-// One PIN form shared by the `locked` and `pick` modes (they used to carry
-// two hand-copied variants). The input is offscreen-invisible; clicking the
+// One PIN form shared by the `locked` and `pick` modes. The input is offscreen-invisible; clicking the
 // dots refocuses it, and everything the user sees comes from the dots row.
 function PinForm({ pin, setPin, phase, error, accent, inputRef, onSubmit, onTouch, busy }) {
   // The input is invisible, so focus is everything: grab it on mount, and
@@ -167,9 +164,7 @@ function GhostButton({ children, onClick, danger, autoFocus }) {
 //   locked — the signed-in user locked the app; only they can resume
 //   create — new-user form (also the first-run experience)
 //
-// Redesign note: every mode now lives inside one consistent glass card under a
-// shared clock header — the old screen floated the picker bare but boxed the
-// create form, which read as two different screens. One frame, three states.
+// Every mode lives inside one glass card under a shared clock header.
 export default function LockScreen({
   users = [],
   lastUserId = null,
@@ -227,7 +222,7 @@ export default function LockScreen({
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
     const res = await onUnlock(user, pinValue, {
       // Success beat: dots flash accent + the card eases out BEFORE the
-      // screen dismisses/reloads — the old flow hard-unmounted next frame.
+      // screen dismisses/reloads.
       beforeDismiss: () => new Promise(resolve => {
         setPhase('success')
         setTimeout(resolve, reduceMotion ? 0 : 300)
@@ -492,8 +487,7 @@ function unlockBtn(accent, disabled) {
     padding: '10px 30px',
     borderRadius: 10,
     border: 'none',
-    // Disabled is a quiet neutral (the old 45%-opacity pink read as mud at
-    // ~2.2:1); only an enabled Unlock glows.
+    // Disabled is a quiet neutral; only an enabled Unlock glows.
     background: disabled ? 'rgba(226,206,255,0.1)' : accent,
     color: disabled ? 'var(--text-4)' : '#1a0610',
     fontWeight: 700,

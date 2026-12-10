@@ -73,8 +73,7 @@ export function useIdentity() {
     const res = await window.sush.usersActivate({ id: user.id, pin })
     if (!res?.ok) return res
     // Let the lock screen play its success beat AFTER verification but BEFORE
-    // the screen goes away — a correct PIN used to hard-unmount on the next
-    // frame (or white-flash into a reload + full splash).
+    // the screen goes away, instead of hard-unmounting on the next frame.
     if (beforeDismiss) { try { await beforeDismiss() } catch {} }
     if (getActiveUserIdRaw() !== user.id) {
       // Different user than the one whose scope this renderer booted with —

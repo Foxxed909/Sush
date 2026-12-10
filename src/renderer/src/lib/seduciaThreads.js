@@ -117,13 +117,6 @@ export function newThread() {
   return t.id
 }
 
-export function removeThread(id) {
-  const s = get()
-  const threads = s.threads.filter(t => t.id !== id)
-  if (!threads.length) threads.push(blank())
-  set({ threads, activeId: s.activeId === id ? threads[0].id : s.activeId })
-}
-
 export function threadStatus(t) {
   const log = t?.log || []
   if (log.some(e => e.streaming)) return 'working'

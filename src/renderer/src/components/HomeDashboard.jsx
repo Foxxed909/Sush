@@ -2,8 +2,6 @@ import React, { useState, useEffect } from 'react'
 import StatusIcon from './StatusIcon'
 import Icon from './Icons'
 import { rgba, accentVars } from '../lib/ui'
-// One stripAnsi for the whole renderer (this file and App used to carry
-// weaker SGR-only copies).
 import { stripAnsi } from '../lib/agentActivity'
 import { folderName } from '../lib/workspaces'
 
@@ -36,7 +34,7 @@ function useLiveClock() {
 // above every section before (impeccable flags that repeated kicker as an AI
 // tell) — a confident sentence-case heading with a small accent icon chip reads
 // as designed, and as one consistent voice down the page.
-function SectionLabel({ icon, children, accent }) {
+function SectionLabel({ icon, children }) {
   return (
     <div className="flex items-center" style={{ gap: 10, marginBottom: 16 }}>
       {icon && (
@@ -227,7 +225,7 @@ export default function HomeDashboard({
 
         {/* Quick actions */}
         <section style={{ marginBottom: 30 }}>
-          <SectionLabel icon="spark" accent={accent}>Quick actions</SectionLabel>
+          <SectionLabel icon="spark">Quick actions</SectionLabel>
           <div
             style={{
               display: 'grid',
@@ -281,7 +279,7 @@ export default function HomeDashboard({
         {/* Pinned projects — star a project below to keep it here */}
         {pinnedProjects.length > 0 && (
           <section style={{ marginBottom: 30 }}>
-            <SectionLabel icon="star" accent={accent}>Pinned</SectionLabel>
+            <SectionLabel icon="star">Pinned</SectionLabel>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
               {pinnedProjects.map(item => (
                 <div
@@ -322,7 +320,7 @@ export default function HomeDashboard({
         )}
 
         {/* npm Scripts quick-run (if package.json present) */}
-        <NpmScriptsSection accent={accent} cwd={active?.cwd} onRun={onRun} />
+        <NpmScriptsSection cwd={active?.cwd} onRun={onRun} />
 
         {/* Workdirs + Recent */}
         <div
@@ -334,7 +332,7 @@ export default function HomeDashboard({
           }}
         >
           <section style={{ minWidth: 0 }}>
-            <SectionLabel icon="folder" accent={accent}>Projects</SectionLabel>
+            <SectionLabel icon="folder">Projects</SectionLabel>
             <div className="flex flex-col" style={{ gap: 9 }}>
               {uniqueCwds.length ? uniqueCwds.map(item => (
                 <div
@@ -396,7 +394,7 @@ export default function HomeDashboard({
           </section>
 
           <section style={{ minWidth: 0 }}>
-            <SectionLabel icon="clock" accent={accent}>Recent workspaces</SectionLabel>
+            <SectionLabel icon="clock">Recent workspaces</SectionLabel>
             <div className="flex flex-col" style={{ gap: 9 }}>
               {recentSessions.length ? recentSessions.slice(0, 5).map(item => (
                 <button
@@ -445,7 +443,7 @@ export default function HomeDashboard({
         {/* Smart command output */}
         {smartResult?.output && (
           <section style={{ marginTop: 30 }}>
-            <SectionLabel accent={accent}>{smartResult.input || 'output'}</SectionLabel>
+            <SectionLabel>{smartResult.input || 'output'}</SectionLabel>
             <pre
               className="sush-scroll"
               style={{
@@ -472,7 +470,7 @@ export default function HomeDashboard({
   )
 }
 
-function NpmScriptsSection({ accent, cwd, onRun }) {
+function NpmScriptsSection({ cwd, onRun }) {
   const [scripts, setScripts] = useState(null)
 
   useEffect(() => {
@@ -491,7 +489,7 @@ function NpmScriptsSection({ accent, cwd, onRun }) {
 
   return (
     <section style={{ marginBottom: 30 }}>
-      <SectionLabel icon="rocket" accent={accent}>npm scripts</SectionLabel>
+      <SectionLabel icon="rocket">npm scripts</SectionLabel>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         {keys.map(name => (
           <button

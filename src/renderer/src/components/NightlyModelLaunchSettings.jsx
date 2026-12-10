@@ -3,7 +3,7 @@ import ProviderLogo from './ProviderLogo'
 import { effortLabelFor, effortOptionsFor, modelSpecFor } from '../lib/nightlyModels'
 import { rgba } from '../lib/ui'
 
-export default function NightlyModelLaunchSettings({ agents = [], counts = {}, models = {}, efforts = {}, onChange, onEffortChange, accent }) {
+export default function NightlyModelLaunchSettings({ agents = [], counts = {}, models = {}, efforts = {}, onChange, onEffortChange }) {
   const selected = agents.filter(agent => (counts[agent.id] || 0) > 0 && modelSpecFor(agent.id))
   if (!selected.length) return null
 

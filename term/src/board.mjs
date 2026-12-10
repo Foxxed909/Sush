@@ -22,7 +22,7 @@ const TONE = {
 }
 const DESKTOP_STATE = { waiting: 'waiting', working: 'working', booting: 'working', idle: 'idle', done: 'done', error: 'error' }
 
-const shortPath = p => {
+export const shortPath = p => {
   const h = homedir()
   return p && p.startsWith(h) ? '~' + p.slice(h.length) : (p || '')
 }

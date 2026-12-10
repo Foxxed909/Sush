@@ -12,23 +12,6 @@ export function officeState(tab, states = {}, limits = {}) {
   return states?.[tab.id] || 'idle'
 }
 
-// States that mean "a person should look at this".
-export const NEEDS_YOU = new Set(['waiting', 'limit', 'error'])
-const NEEDS_YOU_RANK = { waiting: 0, limit: 1, error: 2 }
-
-// The next session that needs you, after `afterId`, cycling. Waiting agents
-// come first (they are blocked on a question), then limits, then errors; ties
-// keep tab order so repeated presses walk the list predictably.
-export function nextNeedsYou(tabs = [], states = {}, limits = {}, afterId = null) {
-  const queue = tabs
-    .map((tab, index) => ({ tab, index, state: officeState(tab, states, limits) }))
-    .filter(row => NEEDS_YOU.has(row.state))
-    .sort((a, b) => NEEDS_YOU_RANK[a.state] - NEEDS_YOU_RANK[b.state] || a.index - b.index)
-  if (!queue.length) return null
-  const at = queue.findIndex(row => row.tab.id === afterId)
-  return queue[(at + 1) % queue.length].tab.id
-}
-
 // What a desk's hover card says the agent last did. A structured Thread reply
 // wins (it is the agent's own words); otherwise the last non-blank line of
 // the real terminal. Nothing is summarised or invented.

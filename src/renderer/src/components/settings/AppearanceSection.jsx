@@ -3,8 +3,10 @@ import Icon from '../Icons'
 import { rgba } from '../../lib/ui'
 import { themes, allThemes, loadCustomThemeConfig, saveCustomThemeConfig } from '../../themes'
 import { Section, Row, Label, Hint, Toggle, Segment } from './primitives'
+import { UI_PREFS, uiPref } from '../../lib/uiPrefs'
 
 const isWindows = typeof window !== 'undefined' && window.sush?.platform === 'win32'
+const isMac = typeof window !== 'undefined' && window.sush?.platform === 'darwin'
 
 // Appearance — how Sush looks: theme, wallpaper, window opacity, and the
 // reduce-motion accessibility toggle. Battery/performance concerns moved to
@@ -189,17 +191,6 @@ export default function AppearanceSection({ accent, settings, set }) {
   return (
     <Section id="Appearance" icon="palette" label="Appearance" accent={accent}>
       <Row>
-        <Label>Interface channel</Label>
-        <Segment
-          accent={accent}
-          value={settings.uiChannel === 'stable' ? 'stable' : 'nightly'}
-          options={[['nightly', 'Nightly'], ['stable', 'Stable']]}
-          onChange={(v) => set('uiChannel', v)}
-        />
-        <Hint>Nightly has Chat, Code, Thread, Agents and the 3D Office, and gets new features first. Stable is the calmer, proven layout. Switching never restarts a session.</Hint>
-      </Row>
-
-      <Row>
         <Label>Theme</Label>
         <div className="st-swatches" role="radiogroup" aria-label="Theme">
           {Object.values(allThemes()).map(t => {
@@ -232,7 +223,6 @@ export default function AppearanceSection({ accent, settings, set }) {
         <Row>
           <Label>Window material (Windows 11)</Label>
           <Segment
-            accent={accent}
             value={['mica', 'acrylic'].includes(settings.windowMaterial) ? settings.windowMaterial : 'solid'}
             options={[['solid', 'Solid'], ['mica', 'Mica'], ['acrylic', 'Acrylic']]}
             onChange={(v) => set('windowMaterial', v)}
@@ -241,16 +231,19 @@ export default function AppearanceSection({ accent, settings, set }) {
         </Row>
       )}
 
-      <Row>
-        <Label>Window controls (Stable shell)</Label>
-        <Segment
-          accent={accent}
-          value={settings.trafficLightSide === 'left' ? 'left' : 'right'}
-          options={[['right', 'Right (Windows)'], ['left', 'Left (macOS)']]}
-          onChange={(v) => set('trafficLightSide', v)}
-        />
-        <Hint>Nightly always uses macOS traffic lights at the top left. This choice applies to the Stable shell.</Hint>
-      </Row>
+      {isMac && (
+        <Row>
+          <Label>Window material</Label>
+          <Segment
+            value={settings.windowMaterial === 'vibrancy' ? 'vibrancy' : 'solid'}
+            options={[['solid', 'Solid'], ['vibrancy', 'Vibrancy']]}
+            onChange={(v) => set('windowMaterial', v)}
+          />
+          <Hint>Vibrancy lets the desktop blur through the window, like Finder’s sidebar. Ignored while a wallpaper is set.</Hint>
+        </Row>
+      )}
+
+      <InterfaceRows settings={settings} set={set} />
 
       <Row>
         <Label>Window opacity</Label>
@@ -278,4 +271,23 @@ export default function AppearanceSection({ accent, settings, set }) {
       </Row>
     </Section>
   )
+}
+
+const INTERFACE_ROWS = [
+  ['motionSpeed', 'Animation speed', 'How quickly panels, sheets and menus move. Reduce motion below still overrides it.'],
+  ['cornerStyle', 'Corners', 'The rounding of cards, buttons and menus across the app.'],
+  ['density', 'Density', 'Row height and spacing in the sidebar and lists.'],
+  ['uiScale', 'Interface scale', 'Scales the whole interface. Terminal text has its own size in Terminal settings.'],
+  ['sidebarDetail', 'Sidebar rows', 'Full shows each thread’s model, branch or project under its name.']
+]
+
+// Interface: the feel of the app, applied through the design tokens.
+function InterfaceRows({ settings, set }) {
+  return INTERFACE_ROWS.map(([key, label, hint]) => (
+    <Row key={key}>
+      <Label>{label}</Label>
+      <Segment value={uiPref(settings, key)} options={UI_PREFS[key].options} onChange={v => set(key, v)} />
+      <Hint>{hint}</Hint>
+    </Row>
+  ))
 }

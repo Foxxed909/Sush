@@ -99,7 +99,6 @@ function PortsTab({ accent, onRun }) {
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
       <TabHeader
-        accent={accent}
         icon="ports"
         title="Port Manager"
         sub={`${ports.length} listening · auto-refreshes`}

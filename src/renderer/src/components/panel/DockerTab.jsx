@@ -48,7 +48,7 @@ function DockerTab({ accent, onRun }) {
 
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
-      <TabHeader accent={accent} icon="layers" title="Docker" sub={`${containers.length} running container${containers.length !== 1 ? 's' : ''}`} onRefresh={load} />
+      <TabHeader icon="layers" title="Docker" sub={`${containers.length} running container${containers.length !== 1 ? 's' : ''}`} onRefresh={load} />
       <div className="flex-1 overflow-y-auto sush-scroll" style={{ padding: 8 }}>
         {!containers.length ? (
           <PanelEmpty icon="layers" accent={accent} hint="No containers are currently running.">No containers</PanelEmpty>

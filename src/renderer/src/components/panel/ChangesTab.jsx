@@ -28,7 +28,7 @@ function DiffView({ text }) {
   )
 }
 
-function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
+function ChangesTab({ accent, cwd, onOpenFile }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [commitMsg, setCommitMsg] = useState('')
@@ -213,7 +213,6 @@ function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
       <TabHeader
-        accent={accent}
         icon="gitBranch"
         title={data.branch || 'changes'}
         sub={`${data.files.length} change${data.files.length === 1 ? '' : 's'}`}

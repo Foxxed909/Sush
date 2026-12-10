@@ -4,8 +4,7 @@ import { Section, Row, Label, Hint, Toggle, Segment } from './primitives'
 
 // Power — everything battery/CPU shaped in one place. The headline is the
 // performance-mode LADDER: four rungs where each includes everything below
-// it, replacing the old flat pile of eco/saver/lite toggles whose hierarchy
-// only existed in code. Schedules (auto-saver, quiet hours, idle sleep) stay
+// it. Schedules (auto-saver, quiet hours, idle sleep) stay
 // separate rows — they're triggers, not rendering levels.
 
 const MODE_META = {
@@ -44,13 +43,25 @@ export default function PowerSection({ accent, settings, set, onChange }) {
         {/* The ladder: rungs light up cumulatively so "Saver includes Reduced"
             is visible, not documentation. */}
         <Segment
-          accent={accent}
           value={mode}
           onChange={setMode}
           options={PERF_MODES.map(m => [m, MODE_META[m].label])}
         />
         <Hint><strong style={{ color: 'var(--text-2)', fontWeight: 600 }}>{MODE_META[mode].label}:</strong> {MODE_META[mode].blurb}</Hint>
         <Hint>Each mode includes everything to its left. Battery, quiet hours, and focus mode can raise the level temporarily; your choice here is the floor.</Hint>
+      </Row>
+
+      <Row>
+        <Label>Keep computer awake</Label>
+        <Toggle
+          accent={accent}
+          icon="activity"
+          on={settings.keepAwake !== false}
+          onText="On — no system sleep while an agent is working"
+          offText="Off — the OS sleeps on its own schedule"
+          onClick={() => set('keepAwake', settings.keepAwake === false)}
+        />
+        <Hint>While any agent session is working, Sush stops the computer from suspending. The display can still turn off. It lets go a minute after the last agent goes quiet.</Hint>
       </Row>
 
       <Row>
@@ -89,7 +100,6 @@ export default function PowerSection({ accent, settings, set, onChange }) {
       <Row>
         <Label>Sleep after inactivity</Label>
         <Segment
-          accent={accent}
           value={settings.idleSleepMinutes ?? 10}
           onChange={mins => set('idleSleepMinutes', mins)}
           options={SLEEP_MINUTES.map(mins => [mins, mins === 0 ? 'Off' : `${mins} min`])}

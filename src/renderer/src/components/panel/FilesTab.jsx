@@ -8,7 +8,7 @@ function FilesTab({ accent, cwd, onOpenFile }) {
   if (!cwd) return <PanelEmpty icon="file" accent={accent}>No directory</PanelEmpty>
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
-      <TabHeader accent={accent} icon="folder" title={fileName(cwd)} sub={cwd} />
+      <TabHeader icon="folder" title={fileName(cwd)} sub={cwd} />
       <div style={{ padding: '8px 10px 0' }}>
         <div className="sush-omni flex items-center" style={{ height: 30, gap: 7 }}>
           <Icon name="search" size={12} color="var(--text-4)" />

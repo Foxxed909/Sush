@@ -108,7 +108,6 @@ function TasksTab({ accent, cwd, onRun }) {
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
       <TabHeader
-        accent={accent}
         icon="check"
         title="Tasks"
         sub={ledger?.file ? `${tasks.length} task${tasks.length === 1 ? '' : 's'} - .sush/tasks.json` : 'Project ledger'}

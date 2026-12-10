@@ -2,6 +2,7 @@
 // (MIT, (c) 2026 T3 Tools Inc.): one flat list of threads across projects,
 // pinned on top, finished work receding into a collapsible "Settled" shelf.
 import { workspaceKey, workspaceLabel } from './workspaces'
+import { isSnoozed } from './threadMarks'
 
 // "now", "42s", "5m", "14h", "13d", "8w" — T3's compact sidebar label.
 export function compactTimeLabel(at, now = Date.now()) {
@@ -45,6 +46,8 @@ export function sidebarSections(tabs = [], {
   activity = {},
   pinned = new Set(),
   settled = new Set(),
+  snoozed = {},
+  now = Date.now(),
   project = 'all',
   query = ''
 } = {}) {
@@ -58,29 +61,23 @@ export function sidebarSections(tabs = [], {
   // agents print constantly, and rows that reshuffle under the pointer are
   // unusable. Rows that need a human still float up (below).
   const byRecency = (a, b) => (Number(b.startedAt) || 0) - (Number(a.startedAt) || 0)
-  const out = { pinned: [], active: [], settled: [] }
+  const out = { pinned: [], active: [], snoozed: [], settled: [] }
+  const needsYou = tab => ['waiting', 'error'].includes(tabState(tab, activity))
   for (const tab of visible) {
     const key = threadKey(tab)
     const done = settled.has(key) || tab.status === 'exited'
-    if (pinned.has(key) && !done) out.pinned.push(tab)
+    // A snoozed thread wakes on its own once it needs you.
+    if (!done && isSnoozed(snoozed, key, now) && !needsYou(tab)) out.snoozed.push(tab)
+    else if (pinned.has(key) && !done) out.pinned.push(tab)
     else if (done) out.settled.push(tab)
     else out.active.push(tab)
   }
   // Rows that need a human float above background work, then recency.
-  const needs = tab => ['waiting', 'error'].includes(tabState(tab, activity)) ? 0 : 1
-  out.active.sort((a, b) => needs(a) - needs(b) || byRecency(a, b))
+  out.active.sort((a, b) => Number(needsYou(b)) - Number(needsYou(a)) || byRecency(a, b))
   out.pinned.sort(byRecency)
+  out.snoozed.sort(byRecency)
   out.settled.sort(byRecency)
   return out
-}
-
-export function projectOptions(tabs = []) {
-  const seen = new Map()
-  for (const tab of tabs) {
-    const key = workspaceKey(tab)
-    if (key && !seen.has(key)) seen.set(key, { key, label: workspaceLabel(tab), cwd: tab.workspaceCwd || tab.cwd || '' })
-  }
-  return [{ key: 'all', label: 'All projects' }, ...seen.values()]
 }
 
 // Directory → sessions tree for the sidebar. Pinned threads stay on a flat
@@ -109,5 +106,17 @@ export function sidebarTree(tabs = [], options = {}) {
   const projects = order
     .map(key => groups.get(key))
     .filter(group => group.tabs.length)
-  return { pinned: sections.pinned, projects, settled: sections.settled }
+  return { pinned: sections.pinned, projects, snoozed: sections.snoozed, settled: sections.settled }
+}
+
+// The thread to jump to after sending: the next one (in tab order, wrapping)
+// that is waiting on you or errored. Null when nothing else needs you.
+export function nextNeedingTab(tabs = [], activity = {}, fromId = null, skip = new Set()) {
+  const start = Math.max(0, tabs.findIndex(t => t.id === fromId))
+  for (let i = 1; i <= tabs.length; i++) {
+    const tab = tabs[(start + i) % tabs.length]
+    if (tab.id === fromId || skip.has(threadKey(tab))) continue
+    if (['waiting', 'error'].includes(activity[tab.id]) && tab.status !== 'exited') return tab
+  }
+  return null
 }

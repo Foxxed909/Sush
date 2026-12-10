@@ -83,7 +83,7 @@ function SessionThread({ accent, activeTab }) {
 
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
-      <TabHeader accent={accent} icon="fileText" title="Thread" sub={sub} onRefresh={read} />
+      <TabHeader icon="fileText" title="Thread" sub={sub} onRefresh={read} />
       <div className="nightly-thread-notice">
         <Icon name="sparkles" size={12} />
         <span>

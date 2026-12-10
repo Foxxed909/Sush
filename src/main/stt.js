@@ -9,7 +9,7 @@ import { getCredits, canSpend, consumeCredits } from './credits'
 import { resolveExecutable, shimSpawnSpec } from './exec'
 import { getActiveUser, getLegacyOwnerId, isLegacyOwnershipEstablished, listUsers } from './users'
 import { safeStorageState } from './secure-storage'
-import { createVoiceConfigStore } from './voice-config'
+import { createVoiceConfigStore, safeText } from './voice-config'
 
 const execFileAsync = promisify(execFile)
 
@@ -256,4 +256,3 @@ async function localTranscribe(bytes, mime, c, language) {
   }
 }
 
-async function safeText(res) { try { return await res.text() } catch { return '' } }

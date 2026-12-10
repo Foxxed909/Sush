@@ -12,13 +12,14 @@ import VoiceSection from './settings/VoiceSection'
 import TerminalSection from './settings/TerminalSection'
 import AppearanceSection from './settings/AppearanceSection'
 import PowerSection from './settings/PowerSection'
+import ToolsSection from './settings/ToolsSection'
 import SystemSection from './settings/SystemSection'
 import { SECTION_DESCRIPTIONS } from './settings/primitives'
 
 // The Settings shell: header, searchable nav, scroll-spy, and the sections —
 // each of which lives in its own file under ./settings. The nav array below
 // is rendered in ORDER for both the rail and the body, so the two can never
-// disagree again (the old page listed Plan first but scrolled to AI first).
+// disagree.
 //
 // Search is row-level: the query matches each setting row's rendered text
 // (label, state text, description), not just section names — so "tray",
@@ -31,6 +32,7 @@ const SETTINGS_NAV = [
   { id: 'Finance', label: 'Finance', icon: 'chart', group: 'You', tile: '#32ade6' },
   { id: 'Agents & Seducia', label: 'Agents', icon: 'rocket', group: 'Agents', tile: '#bf5af2' },
   { id: 'Voice & Dictation', label: 'Voice', icon: 'mic', group: 'Agents', tile: '#ff453a' },
+  { id: 'Tools', label: 'Tools (MCP)', icon: 'network', group: 'Agents', tile: '#64d2ff' },
   { id: 'Appearance', label: 'Appearance', icon: 'palette', group: 'Workspace', tile: '#5e5ce6' },
   { id: 'Terminal', label: 'Terminal', icon: 'terminal', group: 'Workspace', tile: '#3a3a3c' },
   { id: 'Power', label: 'Performance', icon: 'leaf', group: 'Workspace', tile: '#ff9f0a' },
@@ -44,8 +46,7 @@ const Tile = ({ item, size = 20 }) => (
 const NAV_GROUPS = ['You', 'Agents', 'Workspace']
 const LAST_KEY = 'sush-settings-page'
 
-// One page at a time (the old single scroll ran nine sections and ~55
-// controls together). Searching renders every section and hides rows that
+// One page at a time. Searching renders every section and hides rows that
 // don't match, so a query still finds a control wherever it lives.
 export default function Settings({ settings, onChange, onClose, accent, onEditSushrc, initialPage }) {
   const set = (key, val) => onChange({ ...settings, [key]: val })
@@ -191,6 +192,7 @@ export default function Settings({ settings, onChange, onClose, accent, onEditSu
           {show('Finance') && <FinanceSection />}
           {show('Agents & Seducia') && <AgentsSection accent={accent} ent={ent} settings={settings} set={set} />}
           {show('Voice & Dictation') && <VoiceSection accent={accent} settings={settings} set={set} voices={voices} ent={ent} />}
+          {show('Tools') && <ToolsSection accent={accent} />}
           {show('Appearance') && <AppearanceSection accent={accent} settings={settings} set={set} />}
           {show('Terminal') && <TerminalSection accent={accent} settings={settings} set={set} />}
           {show('Power') && <PowerSection accent={accent} settings={settings} set={set} onChange={onChange} />}

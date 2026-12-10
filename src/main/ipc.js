@@ -1,15 +1,16 @@
 import { createPtyLaunchGate } from './pty-launch-gate'
 import { createPtyOutputBatcher } from './pty-output-batcher'
-import { ipcMain, app, clipboard, Tray, Menu, nativeImage, powerMonitor } from 'electron'
+import { ipcMain, app, clipboard, Tray, Menu, nativeImage, powerMonitor, powerSaveBlocker } from 'electron'
 import { execFile, execFileSync, spawn } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, statSync, readdirSync } from 'fs'
 import { dirname, isAbsolute, join, parse, resolve } from 'path'
 import { promisify } from 'util'
 import { createOsc7Parser } from './osc7'
+import { mcpAddArgs, mcpRemoveArgs, readMcpServers } from './mcp-config'
 
 const execFileAsync = promisify(execFile)
 import { spawnPty } from './shell/spawn'
-import si from 'systeminformation'
+import { loadSi } from './si'
 import { registry } from './shell/registry'
 import { clearTabTimer, loadSnippets, saveSnippets } from './commands/extras'
 import { parseInput } from './shell/parser'
@@ -343,6 +344,36 @@ function firstUsefulLine(text) {
     .find(line => line && !/^\W*$/.test(line)) || ''
 }
 
+// Spawn a CLI with a hard timeout, keeping only the tail of its output.
+// Resolves { error } if it cannot start, { timedOut } on timeout, else { code, out }.
+function runBounded(bin, argv, env, timeoutMs, maxBuf) {
+  const { file, args } = shimSpawnSpec(bin, argv)
+  return new Promise(resolve => {
+    let stdout = ''
+    let stderr = ''
+    let settled = false
+    let child
+    let timer = null
+    const done = (result) => {
+      if (settled) return
+      settled = true
+      if (timer) clearTimeout(timer)
+      try { child?.kill() } catch {}
+      resolve(result)
+    }
+    try {
+      child = spawn(file, args, { windowsHide: true, env: { ...process.env, ...env } })
+    } catch (e) {
+      return done({ error: e.message })
+    }
+    timer = setTimeout(() => done({ timedOut: true }), timeoutMs)
+    child.stdout.on('data', d => { stdout = (stdout + d).slice(-maxBuf) })
+    child.stderr.on('data', d => { stderr = (stderr + d).slice(-maxBuf) })
+    child.on('error', e => done({ error: e.message }))
+    child.on('close', code => done({ code, out: `${stdout}\n${stderr}` }))
+  })
+}
+
 function readCodexHealth(env, { doctor = false } = {}) {
   const home = env.CODEX_HOME || join(homedir(), '.codex')
   const signedIn = existsSync(join(home, 'auth.json'))
@@ -371,56 +402,19 @@ function readCodexHealth(env, { doctor = false } = {}) {
     })
   }
 
-  const { file, args } = shimSpawnSpec(bin, ['doctor'])
-  return new Promise(resolve => {
-    let stdout = ''
-    let stderr = ''
-    let settled = false
-    let child
-    let timer = null
-    const done = (usage) => {
-      if (settled) return
-      settled = true
-      if (timer) clearTimeout(timer)
-      try { child?.kill() } catch {}
-      resolve({ ok: true, usage })
-    }
-    try {
-      child = spawn(file, args, { windowsHide: true, env: { ...process.env, ...env } })
-    } catch (e) {
-      return done({
-        kind: 'health',
-        status: 'doctor failed',
-        note: e.message,
-        signedIn
-      })
-    }
-    timer = setTimeout(() => done({
-      kind: 'health',
-      status: 'doctor timed out',
-      note: 'codex doctor exceeded 45s',
-      signedIn
-    }), 45000)
-    child.stdout.on('data', d => { stdout = (stdout + d).slice(-6000) })
-    child.stderr.on('data', d => { stderr = (stderr + d).slice(-6000) })
-    child.on('error', e => done({
-      kind: 'health',
-      status: 'doctor failed',
-      note: e.message,
-      signedIn
-    }))
-    child.on('close', code => {
-      const out = `${stdout}\n${stderr}`.trim()
-      done({
-        kind: 'health',
-        status: code === 0 ? 'doctor ok' : 'doctor failed',
-        note: signedIn ? 'signed in' : 'not signed in',
-        detail: firstUsefulLine(out) || `codex doctor exited ${code}`,
-        signedIn,
-        doctorCode: code
-      })
-    })
-  })
+  return runBounded(bin, ['doctor'], env, 45000, 6000).then(({ error, timedOut, code, out }) => ({
+    ok: true,
+    usage: error ? { kind: 'health', status: 'doctor failed', note: error, signedIn }
+      : timedOut ? { kind: 'health', status: 'doctor timed out', note: 'codex doctor exceeded 45s', signedIn }
+        : {
+            kind: 'health',
+            status: code === 0 ? 'doctor ok' : 'doctor failed',
+            note: signedIn ? 'signed in' : 'not signed in',
+            detail: firstUsefulLine(out.trim()) || `codex doctor exited ${code}`,
+            signedIn,
+            doctorCode: code
+          }
+  }))
 }
 
 // Gemini and OpenCode do not expose a stable, machine-readable quota API like
@@ -454,60 +448,20 @@ function readCliHealth(provider, env) {
     })
   }
 
-  const { file, args } = shimSpawnSpec(bin, ['--version'])
-  return new Promise(resolve => {
-    let stdout = ''
-    let stderr = ''
-    let settled = false
-    let child
-    let timer = null
-    const done = (usage) => {
-      if (settled) return
-      settled = true
-      if (timer) clearTimeout(timer)
-      try { child?.kill() } catch {}
-      resolve({ ok: true, usage })
-    }
-    try {
-      child = spawn(file, args, { windowsHide: true, env: { ...process.env, ...env } })
-    } catch (e) {
-      return done({
-        kind: 'health',
-        status: 'CLI check failed',
-        note: e.message,
-        healthy: false,
-        configured
-      })
-    }
-    timer = setTimeout(() => done({
-      kind: 'health',
-      status: 'CLI check timed out',
-      note: `${label} did not answer within 10s`,
-      healthy: false,
-      configured
-    }), 10000)
-    child.stdout.on('data', d => { stdout = (stdout + d).slice(-2000) })
-    child.stderr.on('data', d => { stderr = (stderr + d).slice(-2000) })
-    child.on('error', e => done({
-      kind: 'health',
-      status: 'CLI check failed',
-      note: e.message,
-      healthy: false,
-      configured
-    }))
-    child.on('close', code => {
-      const detail = firstUsefulLine(`${stdout}\n${stderr}`)
-      done({
-        kind: 'health',
-        status: code === 0 ? 'CLI ready' : 'CLI check failed',
-        note: configured ? 'slot configuration found' : 'no slot configuration found yet',
-        detail: detail || `${provider} --version exited ${code}`,
-        healthy: code === 0,
-        configured,
-        checkCode: code
-      })
-    })
-  })
+  return runBounded(bin, ['--version'], env, 10000, 2000).then(({ error, timedOut, code, out }) => ({
+    ok: true,
+    usage: error ? { kind: 'health', status: 'CLI check failed', note: error, healthy: false, configured }
+      : timedOut ? { kind: 'health', status: 'CLI check timed out', note: `${label} did not answer within 10s`, healthy: false, configured }
+        : {
+            kind: 'health',
+            status: code === 0 ? 'CLI ready' : 'CLI check failed',
+            note: configured ? 'slot configuration found' : 'no slot configuration found yet',
+            detail: firstUsefulLine(out) || `${provider} --version exited ${code}`,
+            healthy: code === 0,
+            configured,
+            checkCode: code
+          }
+  }))
 }
 
 // Read one account's "usage" by probing the CLI with that slot's env layered on
@@ -946,20 +900,23 @@ function cleanBudget(value) {
   return Number.isFinite(n) && n > 0 && n <= 10_000_000 ? n : null
 }
 
-async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, restoreKey, persistScrollback = true, bootCommand, agentId, contextBudget } = {}, assertCurrent = () => {}) {
+async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, restoreKey, persistScrollback = true, bootCommand, agentId, contextBudget, senderId = null, attachOnly = false } = {}, assertCurrent = () => {}) {
   if (!tabId) throw new Error('Missing terminal tab id')
   const existing = ptySessions.get(tabId)
+  // A pop-out only ever attaches to a running thread; it never spawns one.
+  if (!existing && attachOnly) return { status: 'exited' }
   if (existing) {
     // Locking the app unmounts xterm but deliberately leaves the identity's PTY
     // alive. Rehydrate the new xterm instance from the in-memory tail so unlock
     // does not produce a blank terminal or hide output produced while locked.
     // Pending live output belongs before the restore banner, never after it.
+    // The restore goes only to the window that asked (main after unlock, or a
+    // pop-out attaching), so the other one does not see its output twice.
     existing.output.flush()
+    const asker = [mainWin, popoutWindow(tabId)].find(w => w && !w.isDestroyed() && (senderId == null || w.webContents.id === senderId)) || null
     const liveTail = scrollback?.tail(tabId, 6000)
-    if (liveTail && mainWin && !mainWin.isDestroyed()) {
-      mainWin.webContents.send('sush:pty-data', { tabId, data: buildRestoreBanner(liveTail) })
-    }
-    sendPtyState(mainWin, existing)
+    if (liveTail && asker) asker.webContents.send('sush:pty-data', { tabId, data: buildRestoreBanner(liveTail) })
+    if (asker) sendPtyState(asker, existing)
     return {
       pid: existing.pid,
       shell: existing.shell,
@@ -1113,7 +1070,9 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
   const parseCwdFromOsc7 = createOsc7Parser()
   session.output = createPtyOutputBatcher(data => {
     // Recheck the exact session at delayed delivery, not just at enqueue.
-    if (ptySessions.get(tabId) !== session || !mainWin || mainWin.isDestroyed()) return
+    if (ptySessions.get(tabId) !== session) return
+    sendToPopout(tabId, 'sush:pty-data', { tabId, data })
+    if (!mainWin || mainWin.isDestroyed()) return
     mainWin.webContents.send('sush:pty-data', { tabId, data })
   })
   ptySessions.set(tabId, session)
@@ -1184,6 +1143,7 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
     sendPtyState(mainWin, session)
     ptySessions.delete(tabId)
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('sush:pty-exit', { tabId, exitCode, signal })
+    sendToPopout(tabId, 'sush:pty-exit', { tabId, exitCode, signal })
   })
 
   return {
@@ -1360,6 +1320,24 @@ async function runRegisteredCommand({ tabId, input, passthroughUnknown = false }
 
 let handlersRegistered = false
 let mainWin = null
+
+// Threads popped out into their own window: tabId -> BrowserWindow. Their
+// output goes to the main window and to the pop-out; input comes from either.
+const popouts = new Map()
+export function popoutWindow(tabId) {
+  const win = popouts.get(tabId)
+  return win && !win.isDestroyed() ? win : null
+}
+export function registerPopout(tabId, win) {
+  popouts.set(tabId, win)
+  win.on('closed', () => {
+    if (popouts.get(tabId) === win) popouts.delete(tabId)
+    if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('sush:popout-closed', { tabId })
+  })
+}
+function sendToPopout(tabId, channel, payload) {
+  popoutWindow(tabId)?.webContents.send(channel, payload)
+}
 const cliPresence = new Map()   // CLI name -> found on PATH (see sush:check-clis)
 // Provider CLI capabilities (flags/version from --version/--help). Probed once
 // per installed binary; a CLI upgrade changes its stat and re-probes.
@@ -1412,9 +1390,8 @@ function restoreFromTray() {
     mainWin.show()
     mainWin.focus()
   }
-  // Destroy the icon on restore. It used to live for the rest of the app's
-  // lifetime after a single minimize-to-tray, so the user saw a permanent tray
-  // entry for a window that was plainly visible — and on Windows the stale icon
+  // Destroy the icon on restore, so there is no tray entry for a window that
+  // is plainly visible — and on Windows the stale icon
   // outlived the window on some shells. hideToTray() recreates it on demand.
   try { tray?.destroy() } catch {}
   tray = null
@@ -1451,7 +1428,7 @@ export function registerIpcHandlers(win) {
   })
   if (process.platform === 'win32') ensurePowerShellBootstrap()
 
-  ipcMain.handle('sush:pty-start', (event, payload) => ptyLaunchGate.launch(payload))
+  ipcMain.handle('sush:pty-start', (event, payload) => ptyLaunchGate.launch({ ...payload, senderId: event.sender.id }))
 
   ipcMain.on('sush:pty-input', (event, { tabId, data }) => {
     // node-pty throws if the PTY died between the renderer's check and this
@@ -1530,11 +1507,18 @@ export function registerIpcHandlers(win) {
   // thins its base canvas (sush-material class) so the material shows through.
   ipcMain.handle('sush:set-window-material', (event, material) => {
     const win = event.sender.getOwnerBrowserWindow()
+    if (win && process.platform === 'darwin') {
+      const on = material === 'vibrancy'
+      try {
+        win.setBackgroundColor(on ? '#00000000' : '#0d0d0d')
+        win.setVibrancy(on ? 'sidebar' : null)
+        return { ok: true, supported: true }
+      } catch { return { ok: false, supported: false } }
+    }
     if (!win || process.platform !== 'win32') return { ok: false, supported: false }
     const m = ['mica', 'acrylic', 'tabbed'].includes(material) ? material : 'none'
     try {
-      // Transparent only while a material is on; turning it off used to leave
-      // the window transparent with nothing behind it.
+      // Transparent only while a material is on, never with nothing behind it.
       win.setBackgroundColor(m === 'none' ? '#0d0d0d' : '#00000000')
       win.setBackgroundMaterial(m)
       return { ok: true, supported: true }
@@ -1891,6 +1875,7 @@ export function registerIpcHandlers(win) {
   // auto power-saver flips without waiting for the next poll tick.
   ipcMain.handle('sush:battery-status', async () => {
     try {
+      const si = await loadSi()
       const b = await si.battery()
       return {
         ok: true,
@@ -1910,6 +1895,60 @@ export function registerIpcHandlers(win) {
     powerMonitor.on('on-battery', pushPower)
     powerMonitor.on('on-ac', pushPower)
   } catch {}
+
+  // Keep the machine from sleeping while agents work. The display may still
+  // sleep; only system suspension is blocked.
+  let awakeId = null
+  ipcMain.handle('sush:keep-awake', (_event, on) => {
+    try {
+      if (on && awakeId == null) awakeId = powerSaveBlocker.start('prevent-app-suspension')
+      else if (!on && awakeId != null) { powerSaveBlocker.stop(awakeId); awakeId = null }
+    } catch {}
+    return awakeId != null
+  })
+
+  // Machine health for the status strip: load per core, free memory and free
+  // disk in the home volume. Cheap enough to poll: no process is spawned.
+  ipcMain.handle('sush:machine-health', async () => {
+    const os = await import('os')
+    const cores = Math.max(1, os.cpus().length)
+    const [load1] = os.loadavg()
+    let disk = null
+    try {
+      const st = await import('fs').then(fs => fs.promises.statfs(homedir()))
+      const total = st.blocks * st.bsize
+      const free = st.bavail * st.bsize
+      disk = { freeGB: Math.round(free / 1e8) / 10, freePct: total ? Math.round((free / total) * 100) : null }
+    } catch {}
+    return {
+      loadPerCore: process.platform === 'win32' ? null : Math.round((load1 / cores) * 100) / 100,
+      memFreePct: Math.round((os.freemem() / os.totalmem()) * 100),
+      disk
+    }
+  })
+
+  // ── MCP servers (Settings > Tools) ───────────────────────────────────────
+  // Read from each CLI's own config for the active user; changed only by
+  // running that CLI's `mcp add` / `mcp remove`.
+  const MCP_PROVIDERS = ['claude', 'codex']
+  ipcMain.handle('sush:mcp-list', () => {
+    const out = {}
+    for (const provider of MCP_PROVIDERS) {
+      const env = { ...process.env, ...activeUserEnv({ provider }) }
+      out[provider] = { installed: !!resolveExecutable(provider), servers: readMcpServers(provider, env) }
+    }
+    return { ok: true, providers: out }
+  })
+  const runMcp = async (provider, argv) => {
+    if (!MCP_PROVIDERS.includes(provider) || !argv) return { ok: false, error: 'Invalid server' }
+    const bin = resolveExecutable(provider)
+    if (!bin) return { ok: false, error: `${provider === 'claude' ? 'Claude Code' : 'Codex'} is not installed` }
+    const { error, timedOut, code, out } = await runBounded(bin, argv, activeUserEnv({ provider }), 30000, 4000)
+    if (error || timedOut || code !== 0) return { ok: false, error: error || (timedOut ? 'The CLI did not answer within 30s' : String(out || '').trim().slice(-400) || `Exited with ${code}`) }
+    return { ok: true }
+  }
+  ipcMain.handle('sush:mcp-add', (_event, { provider, server } = {}) => runMcp(provider, mcpAddArgs(provider, server || {})))
+  ipcMain.handle('sush:mcp-remove', (_event, { provider, name } = {}) => runMcp(provider, mcpRemoveArgs(provider, name)))
 
   // ── Usage snapshot (the Usage settings panel) ─────────────────────────────
   // Cheap, spawn-free aggregate the Usage panel polls on a timer: per-CLI
@@ -2036,7 +2075,7 @@ export function registerIpcHandlers(win) {
   })
 
   // ── Snippets (one store: ~/.sush/snippets.json, shared with the `snippet`
-  // shell command — the panel used to keep a private localStorage silo) ─────
+  // shell command) ─────
   ipcMain.handle('sush:snippets-list', () => {
     const snips = loadSnippets()
     return { ok: true, snippets: Object.entries(snips).map(([name, command]) => ({ name, command: String(command) })) }
@@ -2147,6 +2186,7 @@ export function registerIpcHandlers(win) {
 
   ipcMain.handle('sush:get-system-stats', async () => {
     try {
+      const si = await loadSi()
       const [load, mem, graphics, netStats, wifi, processes] = await Promise.all([
         si.currentLoad(),
         si.mem(),
@@ -2216,6 +2256,7 @@ export function registerIpcHandlers(win) {
   // The full get-system-stats stays for the (on-demand, gated) Stats panel.
   ipcMain.handle('sush:get-system-stats-lite', async () => {
     try {
+      const si = await loadSi()
       const [load, mem] = await Promise.all([si.currentLoad(), si.mem()])
       return {
         cpu: { load: load.currentLoad ?? 0 },
@@ -2232,6 +2273,7 @@ export function registerIpcHandlers(win) {
   // ── Port Manager ─────────────────────────────────────────────────────────
   ipcMain.handle('sush:get-ports', async () => {
     try {
+      const si = await loadSi()
       const [connections, procs] = await Promise.all([
         si.networkConnections().catch(() => []),
         si.processes().catch(() => ({ list: [] }))

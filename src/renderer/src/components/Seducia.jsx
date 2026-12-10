@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react'
 import StatusIcon from './StatusIcon'
 import Icon from './Icons'
 import { accentVars } from '../lib/ui'
@@ -168,10 +168,10 @@ export default function Seducia({
   // Project scope: only this workspace's sessions, default dir = its cwd.
   const scopedTabs = scope?.groupId ? tabs.filter(t => t.groupId === scope.groupId) : tabs
   const scopedCwd = scope?.cwd || activeCwd
-  const dirs = [
+  const dirs = useMemo(() => [
     ...(scopedCwd ? [{ cwd: scopedCwd, label: sharedPathLabel(scopedCwd) }] : []),
     ...recentSessions.map(s => ({ cwd: s.cwd, label: s.label }))
-  ]
+  ], [scopedCwd, recentSessions])
 
   const [value, setValue] = useState('')
   const [listening, setListening] = useState(false)
@@ -404,9 +404,7 @@ export default function Seducia({
     rec.onerror = () => setListening(false)
     rec.onend = () => {
       setListening(false)
-      // Re-arm mic in hands-free mode.
-      // Not after the panel has closed (it used to re-arm the mic on a
-      // closed panel).
+      // Re-arm mic in hands-free mode, but not after the panel has closed.
       if (handsFree) setTimeout(() => { if (recognitionRef.current === rec) toggleVoice() }, 400)
     }
     recognitionRef.current = rec

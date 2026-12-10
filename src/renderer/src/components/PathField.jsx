@@ -49,8 +49,7 @@ export default function PathField({
   const { parent, partial, sep } = splitPath(value)
 
   // Live "is this a real directory?" check on the full value, so the field can
-  // tell you the path actually exists before you launch (it no longer silently
-  // falls back to home). Guarded against out-of-order async with validReqId.
+  // tell you the path actually exists before you launch. Guarded against out-of-order async with validReqId.
   useEffect(() => {
     const v = String(value || '').trim()
     if (!v) { setValid(null); onValidChange?.(null); return }

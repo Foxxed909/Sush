@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { parseGitPorcelainZ } from '../src/main/git-porcelain.js'
 import { isGitFileStaged } from '../src/renderer/src/lib/gitStatus.js'
 import { registerTerminal, unregisterTerminal, pasteAndSubmit } from '../src/renderer/src/lib/terminalRegistry.js'
-import { isSensitiveCommand, redactSensitiveCommand } from '../src/renderer/src/lib/commandPrivacy.js'
+import { isSensitiveCommand } from '../src/renderer/src/lib/commandPrivacy.js'
 
 function random(seed) {
   return max => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return (seed >>> 8) % max }
@@ -65,10 +65,7 @@ test('command privacy: sensitive syntax remains redacted under generated case an
     const jwt = space() + casing('jwt') + space() + value + space()
     assert.equal(isSensitiveCommand(secret), true)
     assert.equal(isSensitiveCommand(jwt), true)
-    assert.equal(redactSensitiveCommand(secret), 'secrets set KEY <redacted>')
-    assert.equal(redactSensitiveCommand(jwt), 'jwt <redacted>')
     const ordinary = 'git status --short ' + i
     assert.equal(isSensitiveCommand(ordinary), false)
-    assert.equal(redactSensitiveCommand(ordinary), ordinary)
   }
 })

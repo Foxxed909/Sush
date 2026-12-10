@@ -43,6 +43,7 @@ export function Hint({ children, warn }) {
 // can never disagree about a section.
 export const SECTION_DESCRIPTIONS = {
   Plan: 'Your plan, unlock codes and settings backup.',
+  Tools: 'MCP servers your agents load, kept in each agent’s own config.',
   Accounts: 'CLI logins Sush can rotate between when one hits its limit.',
   'Usage & Guard': 'Track usage and stop agents before they hit a limit.',
   Finance: "What your agents' work is worth at API rates, against what your plans cost.",
@@ -96,7 +97,7 @@ export function Toggle({ accent, on, onText, offText, icon, onClick, disabled = 
 
 // The house pill-row picker. options: [value, label, { locked, lockTitle }?].
 // Locked options render with a lock glyph and don't fire.
-export function Segment({ accent, value, options, onChange, disabled = false }) {
+export function Segment({ value, options, onChange, disabled = false }) {
   return (
     <div className="st-segment">
       {options.map(([val, lbl, meta]) => {

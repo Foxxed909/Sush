@@ -59,10 +59,6 @@ function Grok({ size }) {
 
 const LOGOS = { claude: Claude, codex: OpenAI, gemini: Gemini, opencode: OpenCode, grok: Grok }
 
-export function hasProviderLogo(provider) {
-  return !!LOGOS[provider]
-}
-
 export default function ProviderLogo({ provider, size = 14, className = '', title }) {
   const Logo = LOGOS[provider]
   return (

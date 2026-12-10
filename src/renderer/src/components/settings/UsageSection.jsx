@@ -52,7 +52,6 @@ function UsageGuardBlock({ accent, settings, set }) {
         <>
           <div style={{ marginTop: 8 }}>
             <Segment
-              accent={accent}
               value={pct}
               options={GUARD_PCTS.map(p => [p, `${p}%`])}
               onChange={(p) => set('usageGuardPct', p)}
@@ -60,7 +59,6 @@ function UsageGuardBlock({ accent, settings, set }) {
           </div>
           <div style={{ marginTop: 6 }}>
             <Segment
-              accent={accent}
               value={mode}
               options={[
                 ['warn', 'Warn'],

@@ -11,7 +11,7 @@ async function explainCommand(cmd) {
   return cliComplete(prompt)
 }
 
-function HistoryTab({ accent, history, onRun, settings = {} }) {
+function HistoryTab({ accent, history, onRun }) {
   const [search, setSearch] = useState('')
   const [explanations, setExplanations] = useState({})
   const [explaining, setExplaining] = useState(new Set())
@@ -32,7 +32,7 @@ function HistoryTab({ accent, history, onRun, settings = {} }) {
 
   return (
     <div className="flex flex-col" style={{ height: '100%' }}>
-      <TabHeader accent={accent} icon="clock" title="History" sub={`${history.length} commands`} />
+      <TabHeader icon="clock" title="History" sub={`${history.length} commands`} />
       <div style={{ padding: '8px 10px 0' }}>
         <div className="sush-omni flex items-center" style={{ height: 34, gap: 8 }}>
           <Icon name="search" size={13} color="var(--text-4)" />

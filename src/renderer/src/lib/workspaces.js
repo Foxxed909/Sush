@@ -35,16 +35,6 @@ export function workspaceLabel(tab) {
   return tab?.groupLabel || tab?.label || 'Unassigned'
 }
 
-export function sameWorkspace(a, b) {
-  const ka = workspaceKey(a)
-  return ka != null && ka === workspaceKey(b)
-}
-
-export function tabsInWorkspace(tabs, anchor) {
-  const key = workspaceKey(anchor)
-  return key ? (tabs || []).filter(t => workspaceKey(t) === key) : []
-}
-
 // Ordered groups, in first-seen order: [{ key, label, cwd, tabs }]
 export function groupByWorkspace(tabs) {
   const map = new Map()
