@@ -45,7 +45,7 @@ KWallet) for the token.
 | GitHub sign-in (Device Flow), link/unlink, sign-in by account, `gh` login, GitHub status | Ported; token in the OS credential store (`kitsunebi.secret`) |
 | Google sign-in, provider connect (Claude, Codex, Gemini) | Not yet; Kitsunebi now has `loopback.listen` for their redirects |
 | GitHub data (repos, work, notifications) | Not yet |
-| Seducia's cloud voice (OpenAI, ElevenLabs), Whisper dictation over OpenAI, Quiet Credits | Ported; keys in the OS credential store. Local whisper.cpp not yet, and the microphone needs a media grant Kitsunebi doesn't have yet (WebKitGTK denies it) |
+| Seducia's cloud voice (OpenAI, ElevenLabs), Whisper dictation over OpenAI, Quiet Credits | Ported; keys in the OS credential store. Local whisper.cpp not yet. The microphone comes through Kitsunebi's `media` grant |
 | Other secrets | Not yet |
 | Git stage, unstage, commit, diffs, swarm worktrees | Ported (worktree writes need the repo under `$HOME`) |
 | Docker, ports (`ss`/`lsof`/`netstat`), kill, system stats (Kitsunebi `os.stats`; per-shell figures from `ps`, none on Windows yet) | Ported; no GPU, network or Wi-Fi figures |

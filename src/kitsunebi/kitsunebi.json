@@ -10,5 +10,5 @@
     "decorations": false,
     "fileDrop": true
   },
-  "permissions": ["window", "pty", "process", "clipboard", "notify", "secret", "net:github.com", "net:api.github.com", "net:api.openai.com", "net:api.elevenlabs.io", "fs:write:$HOME"]
+  "permissions": ["window", "pty", "process", "clipboard", "notify", "secret", "media", "net:github.com", "net:api.github.com", "net:api.openai.com", "net:api.elevenlabs.io", "fs:write:$HOME"]
 }

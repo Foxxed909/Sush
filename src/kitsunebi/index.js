@@ -339,6 +339,9 @@ on('window:drop', ({ paths = [], x, y } = {}) => {
 const sush = {
   platform: env.platform,
   pathForFile: file => dropPaths.get(file) || '',
+  // WebKitGTK's MediaRecorder needs GStreamer's fmp4 muxer, which most
+  // distributions don't ship: dictation records WAV through Web Audio there.
+  preferWavCapture: env.platform === 'linux',
 
   startPty: payload => {
     const blocked = needUser()
