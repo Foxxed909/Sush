@@ -9,5 +9,5 @@
     "theme": "dark",
     "decorations": false
   },
-  "permissions": ["window", "pty", "process", "clipboard", "notify", "fs:write:$HOME"]
+  "permissions": ["window", "pty", "process", "clipboard", "notify", "secret", "net:github.com", "net:api.github.com", "fs:write:$HOME"]
 }

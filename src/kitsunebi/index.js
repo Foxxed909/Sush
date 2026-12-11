@@ -6,6 +6,7 @@ import { parseGitPorcelainZ } from '../main/git-porcelain'
 import * as users from './users'
 import * as pty from './pty'
 import { readSushrcRaw, writeSushrcRaw } from './sushrc'
+import * as oauth from './oauth'
 
 await boot()
 await Promise.all([users.initUsers(), pty.initPty()])
@@ -135,8 +136,20 @@ const sush = {
   homeDir: async () => env.home,
 
   usersList: async () => ({ users: users.listUsers(), active: users.getActiveUser(), lastUserId: users.getLastUserId() }),
-  usersCreate: async ({ providerTicket, ...form } = {}) =>
-    providerTicket ? fail('Provider sign-in is ' + NOT_YET.toLowerCase()) : users.createUser(form),
+  usersCreate: async ({ providerTicket, ...form } = {}) => {
+    // Check the ticket first, so a dead one never leaves a half-linked user.
+    const ticket = providerTicket ? oauth.peekTicket(providerTicket) : null
+    if (providerTicket && !ticket) return fail('Sign-in expired, try again')
+    const created = await users.createUser(form)
+    if (!created.ok || !ticket) return created
+    oauth.consumeTicket(providerTicket)
+    const linked = await users.linkProvider({ id: created.user.id, provider: ticket.provider, profile: ticket.profile })
+    if (!linked.ok) return { ok: true, user: created.user, warning: linked.error }
+    const warning = ticket.provider === 'github' && ticket.token
+      ? await oauth.persistGitHubLogin(created.user.id, ticket.token)
+      : undefined
+    return { ok: true, user: linked.user, warning }
+  },
   usersUpdate: async (payload = {}) => {
     const active = users.getActiveUser()
     return active ? users.updateUser({ ...payload, id: active.id }) : fail('Sign in to an identity first.')
@@ -208,7 +221,18 @@ const sush = {
   onClaudePanelEvent: () => () => {},
   onLicenseChanged: () => () => {},
   onPowerChanged: () => () => {},
-  onOauthEvent: () => () => {}
+  onOauthEvent: fn => oauth.onOauthEvent(fn),
+  oauthGitHubStart: payload => oauth.startGitHubFlow(payload ?? {}),
+  oauthGitHubCancel: async () => oauth.cancelGitHubFlow(),
+  oauthUnlink: async ({ userId, provider } = {}) => {
+    const active = users.getActiveUser()
+    if (!active) return fail('no-user')
+    if (String(userId ?? '') !== active.id) return fail('You can only change the active identity.')
+    const res = await users.unlinkProvider({ id: active.id, provider })
+    if (res.ok && provider === 'github') await oauth.deleteToken(active.id, 'github')
+    return res
+  },
+  githubStatus: () => oauth.githubStatus()
 }
 
 // Everything else the preload exposes answers { ok: false } until ported.

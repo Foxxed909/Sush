@@ -236,6 +236,61 @@ export async function activateUser({ id, pin } = {}) {
   return activated ? { ok: true, user: activated } : { ok: false, error: 'Could not save identity' }
 }
 
+// ── Provider links (GitHub / Google): the same records as src/main/users.js ─
+const subjectOf = (record, provider) => String((provider === 'google' ? record?.sub : record?.id) ?? '')
+export function findUserByProvider(provider, subject) {
+  const want = String(subject ?? '')
+  return want ? store.users.find(u => subjectOf(u.providers?.[provider], provider) === want) || null : null
+}
+
+export async function linkProvider({ id, provider, profile } = {}) {
+  const previous = snapshot()
+  const user = findUser(id)
+  if (!user) return { ok: false, error: 'User not found' }
+  if (provider !== 'google' && provider !== 'github') return { ok: false, error: 'Unknown provider' }
+  const subject = provider === 'google' ? profile?.sub : profile?.id
+  if (!subject) return { ok: false, error: 'Provider profile is missing its id' }
+  const other = findUserByProvider(provider, subject)
+  if (other && other.id !== user.id) return { ok: false, error: `That ${provider} account is already linked to "${other.name}"` }
+  const record = provider === 'google'
+    ? { sub: String(profile.sub), email: profile.email || '', name: profile.name || '', picture: profile.picture || '', linkedAt: Date.now() }
+    : { id: String(profile.id), login: profile.login || '', name: profile.name || '', avatarUrl: profile.avatarUrl || '', linkedAt: Date.now() }
+  user.providers = { ...(user.providers || {}), [provider]: record }
+  const picture = provider === 'google' ? record.picture : record.avatarUrl
+  if (!user.avatarUrl && picture) user.avatarUrl = picture
+  if (!(await save())) {
+    store = previous
+    return { ok: false, error: 'Could not save identity' }
+  }
+  return { ok: true, user: publicUser(user) }
+}
+
+export async function unlinkProvider({ id, provider } = {}) {
+  const previous = snapshot()
+  const user = findUser(id)
+  if (!user) return { ok: false, error: 'User not found' }
+  const record = user.providers?.[provider]
+  if (!record) return { ok: false, error: 'Not linked' }
+  const picture = provider === 'google' ? record.picture : record.avatarUrl
+  if (user.avatarUrl && user.avatarUrl === picture) delete user.avatarUrl
+  delete user.providers[provider]
+  if (!Object.keys(user.providers).length) delete user.providers
+  if (!(await save())) {
+    store = previous
+    return { ok: false, error: 'Could not save identity' }
+  }
+  return { ok: true, user: publicUser(user) }
+}
+
+// A verified provider sign-in skips the PIN: it proved a live session with
+// the linked account.
+export async function activateUserViaProvider({ provider, subject } = {}) {
+  const user = findUserByProvider(provider, subject)
+  if (!user) return { ok: false, error: 'no-match' }
+  const activated = await doActivate(user, `provider:${provider}`)
+  return activated ? { ok: true, user: activated } : { ok: false, error: 'Could not save identity' }
+}
+
 export async function signOut() {
   store.activeId = null
   await save()

@@ -10,8 +10,10 @@ kitsunebi run out/kitsunebi                       # run it
 kitsunebi pack out/kitsunebi -o sush              # one executable
 ```
 
-It needs a Kitsunebi runtime with `os.info().shell` and the `version` manifest
-field (Kitsunebi `main` from 2026-12-11 on).
+It needs a Kitsunebi runtime with `os.info().shell`, the `version` manifest
+field, `secret.*` and `process.run`'s `stdin` (Kitsunebi `main` from
+2026-12-11 on). On Linux, signing in needs a Secret Service (GNOME Keyring,
+KWallet) for the token.
 
 ## How it works
 
@@ -40,8 +42,10 @@ field (Kitsunebi `main` from 2026-12-11 on).
 | Smart input and the command registry | Not yet |
 | Account slots, finance, usage, limits | Not yet |
 | Claude panel, Seducia, Thread bridge, provider capabilities | Not yet |
-| OAuth (GitHub, Google), provider connect, GitHub data | Not yet: needs a loopback listener in Kitsunebi |
-| Secrets, TTS/STT keys | Not yet: needs OS keychain storage in Kitsunebi |
+| GitHub sign-in (Device Flow), link/unlink, sign-in by account, `gh` login, GitHub status | Ported; token in the OS credential store (`kitsunebi.secret`) |
+| Google sign-in, provider connect (Claude, Codex, Gemini) | Not yet; Kitsunebi now has `loopback.listen` for their redirects |
+| GitHub data (repos, work, notifications) | Not yet |
+| Secrets, TTS/STT keys | Not yet; Kitsunebi now has `secret.*` |
 | Git stage/commit/diff/worktrees, Docker, ports, system stats | Not yet |
 | License, credits, MCP config, memory notes, tasks, hunt | Not yet |
 | Pop-out threads, tray, battery, keep awake, window material, opacity | Not yet |
@@ -51,10 +55,12 @@ Calls that are not ported answer `{ ok: false, error: 'Not in the Kitsunebi buil
 
 Known differences from the Electron build:
 
-- Everything runs in the page. Electron keeps tokens in the main process; once
-  the token-handling parts are ported, they will be reachable from page code.
-  Kitsunebi only loads the app's own pages, but content that Sush renders must
-  stay escaped.
+- Everything runs in the page. Electron keeps tokens in the main process;
+  here the GitHub token is read from the credential store by page code when
+  it is needed. Kitsunebi only loads the app's own pages, but content that
+  Sush renders must stay escaped.
+- Tokens saved by the Electron build (encrypted with Electron's safeStorage)
+  can't be read here: sign in to GitHub again once.
 - Windows shells start without Sush's PowerShell prompt bootstrap, so cwd
   tracking there waits for that port.
 
