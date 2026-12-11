@@ -3,6 +3,7 @@
 // ahead of the renderer, so it is in place before React mounts.
 import { basename, boot, dirname, env, fs, invoke, join, on, run } from './kb'
 import { clipDiff, diffArgs } from '../main/git-diff'
+import { addToTasks, describeNote, normalizeTask, noteName, parseTasks, patchTasks, removeFromTasks, serializeTasks } from '../main/project-notes.mjs'
 import { parseGitPorcelainZ } from '../main/git-porcelain'
 import * as users from './users'
 import * as pty from './pty'
@@ -182,6 +183,57 @@ const gitWorktreeRemove = ({ path } = {}) => inRepo(path, async dir => {
   const r = await git(dirname(dirname(dir)), ['worktree', 'remove', dir], 60000)
   return r.code === 0 ? ok() : fail(gitError(r, 'git worktree remove failed').slice(0, 300))
 })
+
+// ── Project memory notes and tasks ───────────────────────────────────────
+// <cwd>/.sushmemory/*.md and <cwd>/.sush/tasks.json, as in the Electron build.
+const projectDir = async cwd => {
+  const dir = cwd && String(cwd).trim()
+  return dir && (await fs.isDir(dir)) ? dir : env.home
+}
+const memoryDir = async cwd => join(await projectDir(cwd), '.sushmemory')
+
+async function memoryList({ cwd } = {}) {
+  const dir = await memoryDir(cwd)
+  try {
+    if (!(await fs.isDir(dir))) return { dir, notes: [] }
+    const files = (await fs.readDir(dir)).map(e => e.name).filter(n => n.toLowerCase().endsWith('.md'))
+    const notes = await Promise.all(files.map(async file => describeNote(file, (await fs.readText(join(dir, file))) ?? '')))
+    return { dir, notes }
+  } catch (err) { return { dir, notes: [], error: String(err?.message || err) } }
+}
+
+async function memoryRead({ cwd, name } = {}) {
+  const safe = noteName(name)
+  return { name: safe, content: (await fs.readText(join(await memoryDir(cwd), `${safe}.md`))) ?? '' }
+}
+
+async function memoryWrite({ cwd, name, content } = {}) {
+  const safe = noteName(name, 'note')
+  try {
+    await fs.writeText(join(await memoryDir(cwd), `${safe}.md`), String(content ?? ''))
+    return { name: safe, ok: true }
+  } catch (err) { return { name: safe, ok: false, error: String(err?.message || err) } }
+}
+
+const tasksFile = async cwd => join(await projectDir(cwd), '.sush', 'tasks.json')
+
+async function tasksRead({ cwd } = {}) {
+  const file = await tasksFile(cwd)
+  try {
+    const text = await fs.readText(file)
+    return { ok: true, file, tasks: text == null ? [] : parseTasks(text) }
+  } catch (err) { return { ok: false, file, tasks: [], error: String(err?.message || err) } }
+}
+
+async function tasksChange(cwd, change) {
+  const current = await tasksRead({ cwd })
+  if (!current.ok) return current
+  const tasks = change(current.tasks).map(t => normalizeTask(t))
+  try {
+    await fs.writeText(current.file, serializeTasks(tasks))
+    return { ok: true, file: current.file, tasks }
+  } catch (err) { return { ok: false, file: current.file, tasks: [], error: String(err?.message || err) } }
+}
 
 // ── System stats, ports, Docker ───────────────────────────────────────────
 // CPU and memory come from Kitsunebi's os.stats (no child process); per-shell
@@ -465,6 +517,13 @@ const sush = {
   licenseGet: async () => license.licensePublic(),
   licenseRedeem: ({ code } = {}) => license.redeemCode(code),
   licenseClear: () => license.clearLicense(),
+  memoryList,
+  memoryRead,
+  memoryWrite,
+  tasksRead,
+  tasksAdd: ({ cwd, task } = {}) => tasksChange(cwd, tasks => addToTasks(tasks, task)),
+  tasksUpdate: ({ cwd, id, patch } = {}) => tasksChange(cwd, tasks => patchTasks(tasks, id, patch)),
+  tasksDelete: ({ cwd, id } = {}) => tasksChange(cwd, tasks => removeFromTasks(tasks, id)),
   gitStatus: ({ cwd } = {}) => gitStatus(cwd),
   gitStage,
   gitUnstage,
@@ -512,7 +571,6 @@ const PENDING = [
   'claudePanelStart', 'claudePanelStop', 'claudeLimitsGet', 'claudeLimitsCheck', 'usageSnapshot',
   'batteryStatus', 'popoutThread',
   'mcpList', 'mcpAdd', 'mcpRemove', 'machineHealth', 'keepAwake', 'huntSearch',
-  'memoryList', 'memoryRead', 'memoryWrite', 'tasksRead', 'tasksAdd', 'tasksUpdate', 'tasksDelete',
   'getAllCommands',
   'geminiThread', 'geminiCompression', 'handoffPrepare',
   'bridgePublish', 'bridgeTerminal', 'recentWork', 'factoryReset',

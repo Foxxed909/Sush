@@ -50,7 +50,8 @@ KWallet) for the token.
 | Git stage, unstage, commit, diffs, swarm worktrees | Ported (worktree writes need the repo under `$HOME`) |
 | Docker, ports (`ss`/`lsof`/`netstat`), kill, system stats (Kitsunebi `os.stats`; per-shell figures from `ps`, none on Windows yet) | Ported; no GPU, network or Wi-Fi figures |
 | License: unlock codes, trials, plan gates | Ported (`license-core.mjs` and `license-tiers.mjs` shared; HMAC from @noble/hashes) |
-| Credits, MCP config, memory notes, tasks, hunt | Not yet |
+| Project memory notes and tasks | Ported (`project-notes.mjs` shared) |
+| MCP config, hunt | Not yet |
 | Pop-out threads, tray, battery, keep awake, window material, opacity | Not yet |
 | Dropped-file paths | Done: `"fileDrop": true`; the shim replays Kitsunebi's `window:drop` as a DOM drop whose files `pathForFile` resolves |
 

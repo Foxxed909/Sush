@@ -40,6 +40,7 @@ import { resolveExecutable, shimSpawnSpec } from './exec'
 import { createCapabilityCache } from './provider-capabilities'
 import { parseGitPorcelainZ } from './git-porcelain'
 import { clipDiff, diffArgs } from './git-diff'
+import { addToTasks, describeNote, normalizeTask, noteName, parseTasks, patchTasks, removeFromTasks, serializeTasks } from './project-notes.mjs'
 import { sensitiveWritePath } from './fs-guard'
 import {
   augmentClaudeCommand, claudeConfigRoots, cleanupThreadEventFile, ensureClaudeThreadSettings,
@@ -773,12 +774,9 @@ function listMemoryNotes(cwd) {
     const notes = readdirSync(dir)
       .filter(file => file.toLowerCase().endsWith('.md'))
       .map(file => {
-        const name = file.replace(/\.md$/i, '')
         let content = ''
         try { content = readFileSync(join(dir, file), 'utf8') } catch {}
-        const links = [...content.matchAll(/\[\[([^\]]+)\]\]/g)].map(m => m[1].trim())
-        const title = content.match(/^#\s+(.+)$/m)?.[1]?.trim() || name
-        return { name, file, title, links, excerpt: content.replace(/^#.*$/m, '').trim().slice(0, 120) }
+        return describeNote(file, content)
       })
     return { dir, notes }
   } catch (err) {
@@ -787,7 +785,7 @@ function listMemoryNotes(cwd) {
 }
 
 function readMemoryNote(cwd, name) {
-  const safe = String(name || '').replace(/[\\/]/g, '')
+  const safe = noteName(name)
   const file = join(memoryDir(cwd), `${safe}.md`)
   try {
     return { name: safe, content: existsSync(file) ? readFileSync(file, 'utf8') : '' }
@@ -797,7 +795,7 @@ function readMemoryNote(cwd, name) {
 }
 
 function writeMemoryNote(cwd, name, content) {
-  const safe = String(name || '').replace(/[\\/]/g, '').trim() || 'note'
+  const safe = noteName(name, 'note')
   const dir = memoryDir(cwd)
   try {
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
@@ -816,51 +814,11 @@ function tasksPath(cwd) {
   return join(sushProjectDir(cwd), 'tasks.json')
 }
 
-const TASK_STATUSES = new Set(['todo', 'doing', 'review', 'blocked', 'done'])
-const TASK_ROLES = new Set(['Scout', 'Builder', 'Reviewer', 'Tester', 'Docs', 'Security'])
-
-function taskId() {
-  return `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
-}
-
-function cleanList(value) {
-  if (Array.isArray(value)) {
-    return value.map(v => String(v || '').trim()).filter(Boolean).slice(0, 40)
-  }
-  return String(value || '')
-    .split(/[\n,]+/)
-    .map(v => v.trim())
-    .filter(Boolean)
-    .slice(0, 40)
-}
-
-function normalizeTask(task, fallback = {}, { touch = false } = {}) {
-  const now = new Date().toISOString()
-  const title = String(task?.title ?? fallback.title ?? '').trim().slice(0, 180)
-  const status = TASK_STATUSES.has(task?.status) ? task.status : (TASK_STATUSES.has(fallback.status) ? fallback.status : 'todo')
-  const role = TASK_ROLES.has(task?.role) ? task.role : (TASK_ROLES.has(fallback.role) ? fallback.role : 'Builder')
-  const evidence = cleanList(task?.evidence ?? fallback.evidence)
-  return {
-    id: String(task?.id || fallback.id || taskId()),
-    title: title || 'Untitled task',
-    status,
-    role,
-    owner: String(task?.owner ?? fallback.owner ?? '').trim().slice(0, 80),
-    files: cleanList(task?.files ?? fallback.files),
-    gate: String(task?.gate ?? fallback.gate ?? '').trim().slice(0, 240),
-    evidence,
-    createdAt: String(task?.createdAt || fallback.createdAt || now),
-    updatedAt: touch ? now : String(task?.updatedAt || fallback.updatedAt || now)
-  }
-}
-
 function readTasks(cwd) {
   const file = tasksPath(cwd)
   try {
     if (!existsSync(file)) return { ok: true, file, tasks: [] }
-    const parsed = JSON.parse(readFileSync(file, 'utf8'))
-    const rawTasks = Array.isArray(parsed) ? parsed : Array.isArray(parsed.tasks) ? parsed.tasks : []
-    return { ok: true, file, tasks: rawTasks.map(t => normalizeTask(t)) }
+    return { ok: true, file, tasks: parseTasks(readFileSync(file, 'utf8')) }
   } catch (err) {
     return { ok: false, file, tasks: [], error: err.message }
   }
@@ -872,7 +830,7 @@ function writeTasks(cwd, tasks) {
   try {
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
     const normalized = (Array.isArray(tasks) ? tasks : []).map(t => normalizeTask(t))
-    writeFileAtomic(file, JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), tasks: normalized }, null, 2))
+    writeFileAtomic(file, serializeTasks(normalized))
     return { ok: true, file, tasks: normalized }
   } catch (err) {
     return { ok: false, file, tasks: [], error: err.message }
@@ -882,22 +840,19 @@ function writeTasks(cwd, tasks) {
 function addTask(cwd, task) {
   const current = readTasks(cwd)
   if (!current.ok) return current
-  return writeTasks(cwd, [normalizeTask(task, {}, { touch: true }), ...current.tasks])
+  return writeTasks(cwd, addToTasks(current.tasks, task))
 }
 
 function updateTask(cwd, id, patch) {
   const current = readTasks(cwd)
   if (!current.ok) return current
-  const wanted = String(id || '')
-  const tasks = current.tasks.map(task => task.id === wanted ? normalizeTask({ ...task, ...(patch || {}), id: task.id, createdAt: task.createdAt }, task, { touch: true }) : task)
-  return writeTasks(cwd, tasks)
+  return writeTasks(cwd, patchTasks(current.tasks, id, patch))
 }
 
 function deleteTask(cwd, id) {
   const current = readTasks(cwd)
   if (!current.ok) return current
-  const wanted = String(id || '')
-  return writeTasks(cwd, current.tasks.filter(task => task.id !== wanted))
+  return writeTasks(cwd, removeFromTasks(current.tasks, id))
 }
 
 function sendPtyState(win, session) {
