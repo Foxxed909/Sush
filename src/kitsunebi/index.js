@@ -9,6 +9,7 @@ import * as pty from './pty'
 import { readSushrcRaw, writeSushrcRaw } from './sushrc'
 import * as oauth from './oauth'
 import * as license from './license'
+import * as voice from './voice'
 import { parseLsof, parseNetstat, parseSs, uniquePorts } from './ports'
 
 await boot()
@@ -450,6 +451,13 @@ const sush = {
   sushrcRead: () => readSushrcRaw(),
   sushrcWrite: ({ content } = {}) => writeSushrcRaw(content),
 
+  ttsConfigGet: () => voice.ttsConfigGet(),
+  ttsConfigSet: payload => voice.ttsConfigSet(payload ?? {}),
+  ttsSynthesize: payload => voice.ttsSynthesize(payload ?? {}),
+  sttConfigGet: () => voice.sttConfigGet(),
+  sttConfigSet: payload => voice.sttConfigSet(payload ?? {}),
+  sttTranscribe: payload => voice.sttTranscribe(payload ?? {}),
+  creditsGet: () => voice.creditsGet(),
   licenseGet: async () => license.licensePublic(),
   licenseRedeem: ({ code } = {}) => license.redeemCode(code),
   licenseClear: () => license.clearLicense(),
@@ -494,7 +502,6 @@ const PENDING = [
   'accountsList', 'accountsAdd', 'accountsSwitch', 'accountsRemove', 'accountsRename', 'accountsSetPolicy',
   'accountsUsageRead', 'accountsPoolStats', 'financeSummary', 'financeSet',
   'claudePanelStart', 'claudePanelStop', 'claudeLimitsGet', 'claudeLimitsCheck', 'usageSnapshot',
-  'ttsConfigGet', 'ttsConfigSet', 'ttsSynthesize', 'sttConfigGet', 'sttConfigSet', 'sttTranscribe', 'creditsGet',
   'batteryStatus', 'popoutThread',
   'mcpList', 'mcpAdd', 'mcpRemove', 'machineHealth', 'keepAwake', 'huntSearch',
   'memoryList', 'memoryRead', 'memoryWrite', 'tasksRead', 'tasksAdd', 'tasksUpdate', 'tasksDelete',
