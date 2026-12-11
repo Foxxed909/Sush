@@ -8,6 +8,7 @@ import * as users from './users'
 import * as pty from './pty'
 import { readSushrcRaw, writeSushrcRaw } from './sushrc'
 import * as oauth from './oauth'
+import { parseLsof, parseNetstat, parseSs, uniquePorts } from './ports'
 
 await boot()
 await Promise.all([users.initUsers(), pty.initPty()])
@@ -175,6 +176,118 @@ const gitWorktreeRemove = ({ path } = {}) => inRepo(path, async dir => {
   return r.code === 0 ? ok() : fail(gitError(r, 'git worktree remove failed').slice(0, 300))
 })
 
+// ── System stats, ports, Docker ───────────────────────────────────────────
+// CPU and memory come from Kitsunebi's os.stats (no child process); per-shell
+// figures from `ps` on macOS and Linux.
+async function shellStats() {
+  const list = pty.listSessions().filter(s => s.pid)
+  const out = {}
+  if (!list.length) return out
+  const rows = new Map()
+  if (env.platform !== 'win32') {
+    const r = await run('ps', ['-o', 'pid=,pcpu=,pmem=,rss=', '-p', list.map(s => s.pid).join(',')], { timeoutMs: 5000 }).catch(() => null)
+    for (const line of (r?.stdout || '').split('\n')) {
+      const [pid, cpu, mem, rss] = line.trim().split(/\s+/).map(Number)
+      if (pid) rows.set(pid, { cpu, mem, memRss: rss })
+    }
+  }
+  for (const s of list) {
+    const p = rows.get(s.pid)
+    out[s.tabId] = { pid: s.pid, label: s.label, cwd: s.cwd, cpu: p?.cpu ?? 0, mem: p?.mem ?? 0, memRss: p?.memRss ?? 0 }
+  }
+  return out
+}
+
+async function systemStatsLite() {
+  try {
+    const s = await invoke('os.stats')
+    return { cpu: { load: s.cpu.load }, memory: s.memory, uptime: s.uptime }
+  } catch (err) { return { error: String(err?.message || err) } }
+}
+
+async function systemStats() {
+  try {
+    const [s, sessions] = await Promise.all([invoke('os.stats'), shellStats()])
+    return {
+      cpu: { load: s.cpu.load, cores: [] },
+      memory: { ...s.memory, swapUsed: 0, swapTotal: 0 },
+      gpu: [],
+      network: [],
+      wifi: [],
+      sessions,
+      uptime: s.uptime
+    }
+  } catch (err) { return { error: String(err?.message || err) } }
+}
+
+async function listPorts() {
+  try {
+    let rows = []
+    if (env.platform === 'win32') {
+      const [net, tasks] = await Promise.all([
+        run('netstat', ['-ano', '-p', 'TCP'], { timeoutMs: 10000 }),
+        run('tasklist', ['/FO', 'CSV', '/NH'], { timeoutMs: 10000 }).catch(() => ({ stdout: '' }))
+      ])
+      rows = parseNetstat(net.stdout, tasks.stdout)
+    } else {
+      const ss = env.platform === 'linux' ? await run('ss', ['-ltnpH'], { timeoutMs: 10000 }).catch(() => null) : null
+      if (ss?.code === 0) rows = parseSs(ss.stdout)
+      else {
+        const lsof = await run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-F', 'pcn'], { timeoutMs: 10000 })
+        // lsof exits 1 when nothing is listening.
+        if (lsof.code > 1) throw new Error(lsof.stderr.trim() || 'lsof failed')
+        rows = parseLsof(lsof.stdout)
+      }
+    }
+    return { ok: true, ports: uniquePorts(rows) }
+  } catch (err) {
+    const missing = /not found|No such file|cannot find/i.test(String(err?.message || err))
+    return { ok: false, ports: [], error: missing ? 'Listing ports needs `ss` or `lsof`.' : String(err?.message || err) }
+  }
+}
+
+async function killPid({ pid } = {}) {
+  const n = Number(pid)
+  if (!n || !Number.isInteger(n) || n <= 1) return fail('Invalid PID')
+  if (n === env.pid) return fail('That process is Sush itself.')
+  const r = env.platform === 'win32'
+    ? await run('taskkill', ['/PID', String(n), '/F'], { timeoutMs: 10000 })
+    : await run('kill', ['-TERM', String(n)], { timeoutMs: 10000 })
+  return r.code === 0 ? ok() : fail(r.stderr.trim() || 'kill failed')
+}
+
+const containerId = id => id && /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(String(id))
+const docker = (args, timeoutMs) => run('docker', args, { timeoutMs })
+
+async function dockerPs() {
+  try {
+    const r = await docker(['ps', '--format', '{{json .}}'], 10000)
+    if (r.code !== 0) return { ok: false, containers: [], error: r.stderr.trim() || 'docker ps failed' }
+    const containers = r.stdout.trim().split('\n').filter(Boolean).map(line => {
+      try { return JSON.parse(line) } catch { return null }
+    }).filter(Boolean)
+    return { ok: true, containers }
+  } catch (err) { return { ok: false, containers: [], error: String(err?.message || err) } }
+}
+
+async function dockerStop({ id } = {}) {
+  if (!containerId(id)) return fail('Invalid container ID')
+  try {
+    const r = await docker(['stop', String(id)], 30000)
+    return r.code === 0 ? ok() : fail(r.stderr.trim() || 'docker stop failed')
+  } catch (err) { return fail(err) }
+}
+
+async function dockerLogs({ id, tail = 100 } = {}) {
+  if (!containerId(id)) return { ok: false, logs: '', error: 'Invalid container ID' }
+  try {
+    const n = String(Math.min(500, Math.max(1, Number(tail) || 100)))
+    const r = await docker(['logs', '--tail', n, String(id)], 10000)
+    const logs = (r.stdout + r.stderr).trim()
+    return r.code === 0 ? { ok: true, logs } : { ok: false, logs, error: r.stderr.trim() || 'docker logs failed' }
+  } catch (err) { return { ok: false, logs: '', error: String(err?.message || err) } }
+}
+
 async function openPath(target) {
   const path = String(target ?? '')
   if (!(await fs.exists(path))) return fail('Path does not exist')
@@ -341,6 +454,13 @@ const sush = {
   gitDiffFile,
   gitWorktreeAdd,
   gitWorktreeRemove,
+  getSystemStats: systemStats,
+  getSystemStatsLite: systemStatsLite,
+  getPorts: listPorts,
+  killPid,
+  dockerPs,
+  dockerStop,
+  dockerLogs,
 
   // Event streams the Kitsunebi build has no source for yet: subscribe, never fire.
   onClaudePanelEvent: () => () => {},
@@ -370,9 +490,9 @@ const PENDING = [
   'licenseGet', 'licenseRedeem', 'licenseClear', 'batteryStatus', 'popoutThread',
   'mcpList', 'mcpAdd', 'mcpRemove', 'machineHealth', 'keepAwake', 'huntSearch',
   'memoryList', 'memoryRead', 'memoryWrite', 'tasksRead', 'tasksAdd', 'tasksUpdate', 'tasksDelete',
-  'getAllCommands', 'getSystemStats', 'getSystemStatsLite', 'getPorts', 'killPid',
+  'getAllCommands',
   'geminiThread', 'geminiCompression', 'handoffPrepare',
-  'dockerPs', 'dockerStop', 'dockerLogs', 'bridgePublish', 'bridgeTerminal', 'recentWork', 'factoryReset',
+  'bridgePublish', 'bridgeTerminal', 'recentWork', 'factoryReset',
   'oauthGoogleStart', 'oauthGoogleCancel',
   'connectStart', 'connectFinish', 'connectCancel', 'connectStatus', 'connectDisconnect', 'connectTest', 'oauthUnlink',
   'githubRepos', 'githubWork', 'githubNotifications', 'githubNotificationRead'

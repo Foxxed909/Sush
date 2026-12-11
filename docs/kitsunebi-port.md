@@ -47,7 +47,7 @@ KWallet) for the token.
 | GitHub data (repos, work, notifications) | Not yet |
 | Secrets, TTS/STT keys | Not yet; Kitsunebi now has `secret.*` |
 | Git stage, unstage, commit, diffs, swarm worktrees | Ported (worktree writes need the repo under `$HOME`) |
-| Docker, ports, system stats | Not yet |
+| Docker, ports (`ss`/`lsof`/`netstat`), kill, system stats (Kitsunebi `os.stats`; per-shell figures from `ps`, none on Windows yet) | Ported; no GPU, network or Wi-Fi figures |
 | License, credits, MCP config, memory notes, tasks, hunt | Not yet |
 | Pop-out threads, tray, battery, keep awake, window material, opacity | Not yet |
 | Dropped-file paths | Done: `"fileDrop": true`; the shim replays Kitsunebi's `window:drop` as a DOM drop whose files `pathForFile` resolves |

@@ -295,3 +295,5 @@ export function closePty(tabId) {
 export function closeAll() {
   for (const tabId of [...sessions.keys()]) closePty(tabId)
 }
+
+export const listSessions = () => [...sessions.values()].map(publicState)

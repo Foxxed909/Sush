@@ -13,6 +13,8 @@ export const env = {
   home: '',
   shell: '',
   version: '',
+  // The Kitsunebi process, which kill must not touch.
+  pid: 0,
   // Electron's userData for the packaged app, so the Kitsunebi build finds the
   // identities, snippets and history an Electron install already has.
   userData: ''
@@ -24,6 +26,7 @@ export async function boot() {
   env.sep = env.platform === 'win32' ? '\\' : '/'
   env.home = paths.home
   env.shell = info.shell || ''
+  env.pid = Number(info.pid) || 0
   env.version = String(version || '')
   env.userData = env.platform === 'darwin'
     ? join(env.home, 'Library', 'Application Support', 'Sush')
