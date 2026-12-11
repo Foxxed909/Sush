@@ -19,7 +19,9 @@
     "test": "vitest run",
     "term": "node term/bin/sush.mjs",
     "term:shots": "node tools/term-shot.mjs",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "kb:build": "vite build -c vite.kitsunebi.config.mjs",
+    "kb": "vite build -c vite.kitsunebi.config.mjs && kitsunebi run out/kitsunebi"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.10.0",
@@ -35,6 +37,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@noble/hashes": "^2.5.0",
     "@vitejs/plugin-react": "^5.2.0",
     "autoprefixer": "^10.4.20",
     "electron": "^43.1.0",

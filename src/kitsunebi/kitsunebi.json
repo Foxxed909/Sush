@@ -1,0 +1,13 @@
+{
+  "name": "Sush",
+  "window": {
+    "title": "Sush",
+    "width": 1200,
+    "height": 800,
+    "minWidth": 600,
+    "minHeight": 400,
+    "theme": "dark",
+    "decorations": false
+  },
+  "permissions": ["window", "pty", "process", "clipboard", "notify", "fs:write:$HOME"]
+}

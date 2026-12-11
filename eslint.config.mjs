@@ -40,6 +40,15 @@ export default [
       'no-empty': ['warn', { allowEmptyCatch: true }]
     }
   },
+  // The Kitsunebi build's stand-in for main and preload runs in the page.
+  {
+    files: ['src/kitsunebi/**/*.js'],
+    languageOptions: { ecmaVersion: 2023, sourceType: 'module', globals: { ...globals.browser, ...globals.es2021 } },
+    rules: {
+      'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none', ignoreRestSiblings: true }],
+      'no-empty': ['warn', { allowEmptyCatch: true }]
+    }
+  },
   // Screenshot harnesses pass callbacks to page.evaluate, which run in the page.
   { files: ['tools/**/*.{js,mjs}'], languageOptions: { globals: { ...globals.browser } } },
   {
