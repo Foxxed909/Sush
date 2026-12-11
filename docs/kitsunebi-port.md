@@ -25,7 +25,7 @@ KWallet) for the token.
   `package.json` version.
 - Main-process code is ported to async JS module by module, because
   Kitsunebi's bridge has no synchronous calls. Pure modules are shared
-  directly (`git-porcelain.js`, `shell/scrollback-core.js`).
+  directly (`git-porcelain.js`, `git-diff.js`, `shell/scrollback-core.js`).
 - It reads and writes the same files as the Electron build (`sush-users.json`
   and the identity trees in Electron's userData folder, `~/.sush/snippets.json`,
   `~/.sushrc`, `sush-scrollback.json`). PIN hashes use the same scrypt
@@ -46,7 +46,8 @@ KWallet) for the token.
 | Google sign-in, provider connect (Claude, Codex, Gemini) | Not yet; Kitsunebi now has `loopback.listen` for their redirects |
 | GitHub data (repos, work, notifications) | Not yet |
 | Secrets, TTS/STT keys | Not yet; Kitsunebi now has `secret.*` |
-| Git stage/commit/diff/worktrees, Docker, ports, system stats | Not yet |
+| Git stage, unstage, commit, diffs, swarm worktrees | Ported (worktree writes need the repo under `$HOME`) |
+| Docker, ports, system stats | Not yet |
 | License, credits, MCP config, memory notes, tasks, hunt | Not yet |
 | Pop-out threads, tray, battery, keep awake, window material, opacity | Not yet |
 | Dropped-file paths | Done: `"fileDrop": true`; the shim replays Kitsunebi's `window:drop` as a DOM drop whose files `pathForFile` resolves |
@@ -63,6 +64,8 @@ Known differences from the Electron build:
   can't be read here: sign in to GitHub again once.
 - Windows shells start without Sush's PowerShell prompt bootstrap, so cwd
   tracking there waits for that port.
+- Plan checks run in the UI only: the main process also refuses isolated
+  worktrees below the Dev plan, and that check waits for the license port.
 
 ## Measured
 

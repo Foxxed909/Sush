@@ -1,7 +1,8 @@
 // window.sush for the Kitsunebi build: the same API the Electron preload
 // exposes (src/preload/index.js), implemented over window.kitsunebi. Imported
 // ahead of the renderer, so it is in place before React mounts.
-import { basename, boot, env, fs, invoke, join, on, run } from './kb'
+import { basename, boot, dirname, env, fs, invoke, join, on, run } from './kb'
+import { clipDiff, diffArgs } from '../main/git-diff'
 import { parseGitPorcelainZ } from '../main/git-porcelain'
 import * as users from './users'
 import * as pty from './pty'
@@ -78,6 +79,101 @@ async function gitStatus(cwd) {
     return { repo: false, dir, files: [], error: String(err?.message || err) }
   }
 }
+
+// The Electron build's git handlers, over process.run. Each answers the same
+// shape; git's own message is the error.
+const gitError = (r, fallback) => (r.stderr || r.stdout || '').trim().slice(0, 2000) || fallback
+const repoFile = file => typeof file === 'string' && file && !file.includes('\0')
+
+async function inRepo(cwd, fn, extra = {}) {
+  const dir = cwd && String(cwd).trim()
+  if (!dir || !(await fs.isDir(dir))) return { ok: false, ...extra, error: 'Working directory does not exist' }
+  try { return await fn(dir) } catch (err) { return { ok: false, ...extra, error: String(err?.message || err) } }
+}
+
+const gitStage = ({ cwd, file } = {}) => inRepo(cwd, async dir => {
+  if (!repoFile(file)) return fail('A valid file path is required')
+  const r = await git(dir, ['-c', 'core.quotepath=false', 'add', '--', file])
+  return r.code === 0 ? ok() : fail(gitError(r, 'git add failed'))
+})
+
+const gitUnstage = ({ cwd, file } = {}) => inRepo(cwd, async dir => {
+  if (!repoFile(file)) return fail('A valid file path is required')
+  let r = await git(dir, ['-c', 'core.quotepath=false', 'restore', '--staged', '--', file])
+  // No `restore` (old git) or no HEAD yet: fall back to reset.
+  if (r.code !== 0) r = await git(dir, ['reset', 'HEAD', '--', file])
+  return r.code === 0 ? ok() : fail(gitError(r, 'git restore failed'))
+})
+
+const gitCommit = ({ cwd, message } = {}) => inRepo(cwd, async dir => {
+  const msg = String(message || '').trim().slice(0, 10000)
+  if (!msg) return fail('Empty commit message')
+  const r = await git(dir, ['commit', '-m', msg], 120000)
+  return r.code === 0 ? { ok: true, output: r.stdout.trim() } : fail(gitError(r, 'git commit failed'))
+})
+
+const gitDiffStaged = ({ cwd } = {}) => inRepo(cwd, async dir => {
+  const r = await git(dir, ['diff', '--cached', '--stat'])
+  return r.code === 0 ? { ok: true, diff: r.stdout.trim() } : { ok: false, diff: '', error: gitError(r, 'git diff failed') }
+}, { diff: '' })
+
+// process.run stops reading at 8 MB; output that long is too large to show.
+const TOO_LARGE = 8 * 1024 * 1024 - 1
+
+const gitDiffHead = ({ cwd } = {}) => inRepo(cwd, async dir => {
+  const hasHead = (await git(dir, ['rev-parse', '--verify', '--quiet', 'HEAD'])).code === 0
+  const r = await git(dir, ['-c', 'core.quotepath=false', 'diff', hasHead ? 'HEAD' : '--cached', '--no-color', '--no-ext-diff', '--no-textconv', '-M'])
+  if (r.stdout.length >= TOO_LARGE) return { ok: true, diff: '', truncated: true, tooLarge: true }
+  return r.code === 0 ? { ok: true, ...clipDiff(r.stdout, 300_000) } : { ok: false, diff: '', error: gitError(r, 'git diff failed') }
+}, { diff: '' })
+
+const gitDiffFile = ({ cwd, path, staged, untracked } = {}) => inRepo(cwd, async dir => {
+  const args = diffArgs({ path, staged: staged === true, untracked: untracked === true, nullDevice: env.platform === 'win32' ? 'NUL' : '/dev/null' })
+  if (!args) return { ok: false, diff: '', error: 'Invalid file path' }
+  const r = await git(dir, args)
+  // `git diff --no-index` exits 1 when the files differ; the diff is on stdout.
+  if (r.code === 0 || (untracked === true && r.code === 1 && r.stdout)) return { ok: true, ...clipDiff(r.stdout) }
+  return { ok: false, diff: '', error: gitError(r, 'git diff failed') }
+}, { diff: '' })
+
+// Each agent in a swarm gets its own worktree under
+// <repo>/.sush-worktrees/<name>, on a sush/<name> branch.
+const gitWorktreeAdd = ({ cwd, name } = {}) => inRepo(cwd, async dir => {
+  const safe = String(name ?? '').trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
+  if (!safe || safe === '.' || safe === '..') return fail('A valid worktree name is required')
+  const top = await git(dir, ['rev-parse', '--show-toplevel'])
+  const root = top.stdout.trim()
+  if (top.code !== 0 || !root) return fail('Not a git repository')
+  const wtDir = join(root, '.sush-worktrees', safe)
+  const branch = `sush/${safe}`
+  if (await fs.exists(wtDir)) return { ok: true, path: wtDir, branch, reused: true }
+  await fs.mkdir(join(root, '.sush-worktrees'))
+  // Keep the worktrees out of the main checkout's status without touching
+  // the tracked .gitignore.
+  try {
+    const common = (await git(root, ['rev-parse', '--git-common-dir'])).stdout.trim()
+    const absolute = /^([\\/]|[A-Za-z]:)/.test(common)
+    const exclude = join(absolute ? common : join(root, common), 'info', 'exclude')
+    const cur = (await fs.readText(exclude)) ?? ''
+    if (!/^\/?\.sush-worktrees\/?$/m.test(cur)) {
+      await fs.writeText(exclude, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}.sush-worktrees/\n`)
+    }
+  } catch {}
+  let r = await git(root, ['worktree', 'add', '-b', branch, wtDir, 'HEAD'], 60000)
+  if (r.code !== 0 && /already (exists|used)/i.test(r.stderr)) r = await git(root, ['worktree', 'add', wtDir, branch], 60000)
+  return r.code === 0 ? { ok: true, path: wtDir, branch } : fail(gitError(r, 'git worktree failed').slice(0, 300))
+})
+
+// Only a clean Sush worktree is removed; its branch always stays.
+const gitWorktreeRemove = ({ path } = {}) => inRepo(path, async dir => {
+  if (!/[\\/]\.sush-worktrees[\\/][^\\/]+[\\/]?$/.test(dir)) return fail('Not a Sush worktree')
+  const status = await git(dir, ['status', '--porcelain'])
+  if (status.code !== 0) return fail(gitError(status, 'git status failed').slice(0, 300))
+  const changes = status.stdout.trim()
+  if (changes) return { ok: false, dirty: true, changes: changes.split('\n').length }
+  const r = await git(dirname(dirname(dir)), ['worktree', 'remove', dir], 60000)
+  return r.code === 0 ? ok() : fail(gitError(r, 'git worktree remove failed').slice(0, 300))
+})
 
 async function openPath(target) {
   const path = String(target ?? '')
@@ -237,6 +333,14 @@ const sush = {
   sushrcWrite: ({ content } = {}) => writeSushrcRaw(content),
 
   gitStatus: ({ cwd } = {}) => gitStatus(cwd),
+  gitStage,
+  gitUnstage,
+  gitCommit,
+  gitDiffStaged,
+  gitDiffHead,
+  gitDiffFile,
+  gitWorktreeAdd,
+  gitWorktreeRemove,
 
   // Event streams the Kitsunebi build has no source for yet: subscribe, never fire.
   onClaudePanelEvent: () => () => {},
@@ -267,12 +371,11 @@ const PENDING = [
   'mcpList', 'mcpAdd', 'mcpRemove', 'machineHealth', 'keepAwake', 'huntSearch',
   'memoryList', 'memoryRead', 'memoryWrite', 'tasksRead', 'tasksAdd', 'tasksUpdate', 'tasksDelete',
   'getAllCommands', 'getSystemStats', 'getSystemStatsLite', 'getPorts', 'killPid',
-  'gitStage', 'gitUnstage', 'gitCommit', 'gitDiffStaged', 'gitDiffFile', 'gitDiffHead',
-  'geminiThread', 'geminiCompression', 'gitWorktreeAdd', 'handoffPrepare', 'gitWorktreeRemove',
+  'geminiThread', 'geminiCompression', 'handoffPrepare',
   'dockerPs', 'dockerStop', 'dockerLogs', 'bridgePublish', 'bridgeTerminal', 'recentWork', 'factoryReset',
-  'oauthGitHubStart', 'oauthGitHubCancel', 'oauthGoogleStart', 'oauthGoogleCancel',
+  'oauthGoogleStart', 'oauthGoogleCancel',
   'connectStart', 'connectFinish', 'connectCancel', 'connectStatus', 'connectDisconnect', 'connectTest', 'oauthUnlink',
-  'githubStatus', 'githubRepos', 'githubWork', 'githubNotifications', 'githubNotificationRead'
+  'githubRepos', 'githubWork', 'githubNotifications', 'githubNotificationRead'
 ]
 for (const name of PENDING) if (!(name in sush)) sush[name] = notYet
 
