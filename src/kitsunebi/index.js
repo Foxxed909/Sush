@@ -8,10 +8,11 @@ import * as users from './users'
 import * as pty from './pty'
 import { readSushrcRaw, writeSushrcRaw } from './sushrc'
 import * as oauth from './oauth'
+import * as license from './license'
 import { parseLsof, parseNetstat, parseSs, uniquePorts } from './ports'
 
 await boot()
-await Promise.all([users.initUsers(), pty.initPty()])
+await Promise.all([users.initUsers(), pty.initPty(), license.initLicense()])
 users.setIdentityTransitionHandler(() => pty.closeAll())
 
 const ok = (value = {}) => ({ ok: true, ...value })
@@ -139,7 +140,11 @@ const gitDiffFile = ({ cwd, path, staged, untracked } = {}) => inRepo(cwd, async
 
 // Each agent in a swarm gets its own worktree under
 // <repo>/.sush-worktrees/<name>, on a sush/<name> branch.
-const gitWorktreeAdd = ({ cwd, name } = {}) => inRepo(cwd, async dir => {
+const gitWorktreeAdd = async (payload = {}) => license.can('developerWorkflows')
+  ? addWorktree(payload)
+  : fail('Isolated worktrees are available on Dev, Max, and Enterprise.')
+
+const addWorktree = ({ cwd, name }) => inRepo(cwd, async dir => {
   const safe = String(name ?? '').trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
   if (!safe || safe === '.' || safe === '..') return fail('A valid worktree name is required')
   const top = await git(dir, ['rev-parse', '--show-toplevel'])
@@ -445,6 +450,9 @@ const sush = {
   sushrcRead: () => readSushrcRaw(),
   sushrcWrite: ({ content } = {}) => writeSushrcRaw(content),
 
+  licenseGet: async () => license.licensePublic(),
+  licenseRedeem: ({ code } = {}) => license.redeemCode(code),
+  licenseClear: () => license.clearLicense(),
   gitStatus: ({ cwd } = {}) => gitStatus(cwd),
   gitStage,
   gitUnstage,
@@ -464,7 +472,7 @@ const sush = {
 
   // Event streams the Kitsunebi build has no source for yet: subscribe, never fire.
   onClaudePanelEvent: () => () => {},
-  onLicenseChanged: () => () => {},
+  onLicenseChanged: fn => license.onLicenseChanged(fn),
   onPowerChanged: () => () => {},
   onOauthEvent: fn => oauth.onOauthEvent(fn),
   oauthGitHubStart: payload => oauth.startGitHubFlow(payload ?? {}),
@@ -487,7 +495,7 @@ const PENDING = [
   'accountsUsageRead', 'accountsPoolStats', 'financeSummary', 'financeSet',
   'claudePanelStart', 'claudePanelStop', 'claudeLimitsGet', 'claudeLimitsCheck', 'usageSnapshot',
   'ttsConfigGet', 'ttsConfigSet', 'ttsSynthesize', 'sttConfigGet', 'sttConfigSet', 'sttTranscribe', 'creditsGet',
-  'licenseGet', 'licenseRedeem', 'licenseClear', 'batteryStatus', 'popoutThread',
+  'batteryStatus', 'popoutThread',
   'mcpList', 'mcpAdd', 'mcpRemove', 'machineHealth', 'keepAwake', 'huntSearch',
   'memoryList', 'memoryRead', 'memoryWrite', 'tasksRead', 'tasksAdd', 'tasksUpdate', 'tasksDelete',
   'getAllCommands',

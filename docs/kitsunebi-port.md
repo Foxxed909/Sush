@@ -48,7 +48,8 @@ KWallet) for the token.
 | Secrets, TTS/STT keys | Not yet; Kitsunebi now has `secret.*` |
 | Git stage, unstage, commit, diffs, swarm worktrees | Ported (worktree writes need the repo under `$HOME`) |
 | Docker, ports (`ss`/`lsof`/`netstat`), kill, system stats (Kitsunebi `os.stats`; per-shell figures from `ps`, none on Windows yet) | Ported; no GPU, network or Wi-Fi figures |
-| License, credits, MCP config, memory notes, tasks, hunt | Not yet |
+| License: unlock codes, trials, plan gates | Ported (`license-core.mjs` and `license-tiers.mjs` shared; HMAC from @noble/hashes) |
+| Credits, MCP config, memory notes, tasks, hunt | Not yet |
 | Pop-out threads, tray, battery, keep awake, window material, opacity | Not yet |
 | Dropped-file paths | Done: `"fileDrop": true`; the shim replays Kitsunebi's `window:drop` as a DOM drop whose files `pathForFile` resolves |
 
@@ -64,8 +65,6 @@ Known differences from the Electron build:
   can't be read here: sign in to GitHub again once.
 - Windows shells start without Sush's PowerShell prompt bootstrap, so cwd
   tracking there waits for that port.
-- Plan checks run in the UI only: the main process also refuses isolated
-  worktrees below the Dev plan, and that check waits for the license port.
 
 ## Measured
 

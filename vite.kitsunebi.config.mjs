@@ -17,6 +17,8 @@ export default defineConfig({
   root: 'src/renderer',
   base: './',
   publicDir: false,
+  // Shared main-process modules import Node's crypto for HMAC only.
+  resolve: { alias: [{ find: /^crypto$/, replacement: resolve('src/kitsunebi/node-crypto.js') }] },
   css: { postcss: { plugins: [tailwindcss(), autoprefixer()] } },
   plugins: [
     react(),
