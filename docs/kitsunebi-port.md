@@ -44,7 +44,7 @@ KWallet) for the token.
 | Claude panel, Seducia, Thread bridge, provider capabilities | Not yet |
 | GitHub sign-in (Device Flow), link/unlink, sign-in by account, `gh` login, GitHub status | Ported; token in the OS credential store (`kitsunebi.secret`) |
 | Google sign-in, provider connect (Claude, Codex, Gemini) | Not yet; Kitsunebi now has `loopback.listen` for their redirects |
-| GitHub data (repos, work, notifications) | Not yet |
+| GitHub data: repos, your PRs/reviews/issues, notifications | Ported (`github-map.mjs` shared); gh CLI login first, then the stored token. Not checked against live data: this container's proxy blocks those endpoints |
 | Seducia's cloud voice (OpenAI, ElevenLabs), Whisper dictation over OpenAI, Quiet Credits | Ported; keys in the OS credential store. Local whisper.cpp not yet. The microphone comes through Kitsunebi's `media` grant |
 | Other secrets | Not yet |
 | Git stage, unstage, commit, diffs, swarm worktrees | Ported (worktree writes need the repo under `$HOME`) |

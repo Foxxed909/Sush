@@ -10,11 +10,12 @@ import { readSushrcRaw, writeSushrcRaw } from './sushrc'
 import * as oauth from './oauth'
 import * as license from './license'
 import * as voice from './voice'
+import * as github from './github'
 import { parseLsof, parseNetstat, parseSs, uniquePorts } from './ports'
 
 await boot()
 await Promise.all([users.initUsers(), pty.initPty(), license.initLicense()])
-users.setIdentityTransitionHandler(() => pty.closeAll())
+users.setIdentityTransitionHandler(() => { pty.closeAll(); github.clearGitHubCache() })
 
 const ok = (value = {}) => ({ ok: true, ...value })
 const fail = error => ({ ok: false, error: String(error?.message || error) })
@@ -496,7 +497,11 @@ const sush = {
     if (res.ok && provider === 'github') await oauth.deleteToken(active.id, 'github')
     return res
   },
-  githubStatus: () => oauth.githubStatus()
+  githubStatus: () => oauth.githubStatus(),
+  githubRepos: payload => github.listRepos(payload ?? {}),
+  githubWork: () => github.getWork(),
+  githubNotifications: payload => github.getNotifications(payload ?? {}),
+  githubNotificationRead: ({ id } = {}) => github.markNotificationRead(id)
 }
 
 // Everything else the preload exposes answers { ok: false } until ported.
@@ -512,8 +517,7 @@ const PENDING = [
   'geminiThread', 'geminiCompression', 'handoffPrepare',
   'bridgePublish', 'bridgeTerminal', 'recentWork', 'factoryReset',
   'oauthGoogleStart', 'oauthGoogleCancel',
-  'connectStart', 'connectFinish', 'connectCancel', 'connectStatus', 'connectDisconnect', 'connectTest', 'oauthUnlink',
-  'githubRepos', 'githubWork', 'githubNotifications', 'githubNotificationRead'
+  'connectStart', 'connectFinish', 'connectCancel', 'connectStatus', 'connectDisconnect', 'connectTest', 'oauthUnlink'
 ]
 for (const name of PENDING) if (!(name in sush)) sush[name] = notYet
 

@@ -4,6 +4,7 @@ import { resolveExecutable, shimSpawnSpec } from './exec'
 import { getToken, encryptionAvailable } from './oauth/tokenStore'
 import { getOauthConfig } from './oauth/config'
 import { syncGitHubCliToken } from './oauth/github-cli-auth'
+import { WORK_QUERIES, mapNotification, mapRepo, mapSearchItem, repoListPath } from './github-map.mjs'
 
 // GitHub REST client for the ACTIVE identity. Token resolution prefers the
 // identity's gh CLI login (GH_CONFIG_DIR redirection makes `gh auth token`
@@ -152,44 +153,16 @@ export function listRepos({ query, page = 1 } = {}) {
   const q = String(query ?? '').trim()
   const p = Math.max(1, Number(page) || 1)
   return singleFlight(`repos:${q}:${p}`, async () => {
-    // Plain text searches YOUR repos (it's a repo browser, not GitHub-wide
-    // search). Queries with qualifiers or owner/name slashes go out as-is.
-    let scoped = q
+    let login = ''
     if (q && !/[:/]/.test(q)) {
       const me = await ghFetch('/user', { etagKey: 'user' })
-      const login = me.ok ? me.data?.login : ''
-      if (login) scoped = `${q} user:${login} fork:true`
+      login = me.ok ? me.data?.login || '' : ''
     }
-    const path = q
-      ? `/search/repositories?q=${encodeURIComponent(scoped)}&per_page=30&page=${p}`
-      : `/user/repos?sort=pushed&per_page=30&page=${p}`
-    const res = await ghFetch(path, { etagKey: `repos:${q}:${p}` })
+    const res = await ghFetch(repoListPath(q, p, login), { etagKey: `repos:${q}:${p}` })
     if (!res.ok) return res
     const items = q ? (res.data?.items || []) : (res.data || [])
-    return {
-      ok: true,
-      repos: items.map(r => ({
-        fullName: r.full_name,
-        description: r.description || '',
-        private: !!r.private,
-        stars: r.stargazers_count || 0,
-        language: r.language || '',
-        updatedAt: r.pushed_at || r.updated_at || '',
-        htmlUrl: r.html_url
-      }))
-    }
+    return { ok: true, repos: items.map(mapRepo) }
   })
-}
-
-function mapSearchItem(it) {
-  return {
-    repo: (it.repository_url || '').split('/repos/')[1] || '',
-    number: it.number,
-    title: it.title,
-    htmlUrl: it.html_url,
-    updatedAt: it.updated_at,
-    draft: !!it.draft
-  }
 }
 
 export function getWork() {
@@ -199,23 +172,14 @@ export function getWork() {
       return res.ok ? { ok: true, items: (res.data?.items || []).map(mapSearchItem) } : res
     }
     const [prs, reviews, issues] = await Promise.all([
-      search('is:open is:pr author:@me archived:false', 'work:prs'),
-      search('is:open is:pr review-requested:@me archived:false', 'work:reviews'),
-      search('is:open is:issue assignee:@me archived:false', 'work:issues')
+      search(WORK_QUERIES.prs, 'work:prs'),
+      search(WORK_QUERIES.reviewRequests, 'work:reviews'),
+      search(WORK_QUERIES.issues, 'work:issues')
     ])
     const failed = [prs, reviews, issues].find(r => !r.ok)
     if (failed) return failed
     return { ok: true, prs: prs.items, reviewRequests: reviews.items, issues: issues.items }
   })
-}
-
-// The notification subject URL is an API URL; turn it into the web page.
-function threadWebUrl(n) {
-  const api = n.subject?.url || ''
-  if (!api) return n.repository?.html_url || ''
-  return api
-    .replace('https://api.github.com/repos/', 'https://github.com/')
-    .replace('/pulls/', '/pull/')
 }
 
 export function getNotifications({ all = false } = {}) {
@@ -227,16 +191,7 @@ export function getNotifications({ all = false } = {}) {
       if (res.error === 'not-connected') return { ok: true, notifications: [], unreadCount: 0, connected: false }
       return res
     }
-    const list = (res.data || []).map(n => ({
-      id: n.id,
-      reason: n.reason,
-      unread: !!n.unread,
-      title: n.subject?.title || '',
-      type: n.subject?.type || '',
-      repo: n.repository?.full_name || '',
-      updatedAt: n.updated_at,
-      htmlUrl: threadWebUrl(n)
-    }))
+    const list = (res.data || []).map(mapNotification)
     const pollSeconds = Number(res.headers?.get?.('x-poll-interval')) || 60
     return { ok: true, notifications: list, unreadCount: list.filter(n => n.unread).length, pollSeconds, connected: true }
   })
