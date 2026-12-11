@@ -1,7 +1,7 @@
 // window.sush for the Kitsunebi build: the same API the Electron preload
 // exposes (src/preload/index.js), implemented over window.kitsunebi. Imported
 // ahead of the renderer, so it is in place before React mounts.
-import { boot, env, fs, invoke, join, run } from './kb'
+import { basename, boot, env, fs, invoke, join, on, run } from './kb'
 import { parseGitPorcelainZ } from '../main/git-porcelain'
 import * as users from './users'
 import * as pty from './pty'
@@ -98,11 +98,32 @@ const windowControl = action => {
   if (action === 'close') return invoke('window.close')
 }
 
+// The webview's own drop event carries files without paths (on Linux, an
+// empty list). Kitsunebi's window:drop has the paths, so the webview's file
+// drops are swallowed and replayed at the same point with File objects
+// that pathForFile maps back to their paths.
+const dropPaths = new WeakMap()
+window.addEventListener('drop', e => {
+  if (e.isTrusted && e.dataTransfer?.types?.includes('Files')) {
+    e.preventDefault()
+    e.stopPropagation()
+  }
+}, true)
+on('window:drop', ({ paths = [], x, y } = {}) => {
+  const target = document.elementFromPoint(x, y)
+  if (!target || !paths.length) return
+  const data = new DataTransfer()
+  for (const path of paths) {
+    const file = new File([], basename(path))
+    dropPaths.set(file, path)
+    data.items.add(file)
+  }
+  target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: data }))
+})
+
 const sush = {
   platform: env.platform,
-  // The system webview gives dropped files no path; Kitsunebi has no
-  // drop-path event yet.
-  pathForFile: () => '',
+  pathForFile: file => dropPaths.get(file) || '',
 
   startPty: payload => {
     const blocked = needUser()

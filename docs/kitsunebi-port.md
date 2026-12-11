@@ -49,7 +49,7 @@ KWallet) for the token.
 | Git stage/commit/diff/worktrees, Docker, ports, system stats | Not yet |
 | License, credits, MCP config, memory notes, tasks, hunt | Not yet |
 | Pop-out threads, tray, battery, keep awake, window material, opacity | Not yet |
-| Dropped-file paths | Not yet: needs a drop event with paths in Kitsunebi |
+| Dropped-file paths | Done: `"fileDrop": true`; the shim replays Kitsunebi's `window:drop` as a DOM drop whose files `pathForFile` resolves |
 
 Calls that are not ported answer `{ ok: false, error: 'Not in the Kitsunebi build of Sush yet.' }`.
 

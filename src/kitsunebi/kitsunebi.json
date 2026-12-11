@@ -7,7 +7,8 @@
     "minWidth": 600,
     "minHeight": 400,
     "theme": "dark",
-    "decorations": false
+    "decorations": false,
+    "fileDrop": true
   },
   "permissions": ["window", "pty", "process", "clipboard", "notify", "secret", "net:github.com", "net:api.github.com", "fs:write:$HOME"]
 }
