@@ -119,3 +119,30 @@ describe('advice', () => {
     expect(out.find(a => a.kind === 'rotate')).toBeTruthy()
   })
 })
+
+describe('daily breakdown', () => {
+  it('splits every scanned day by model, so today and yesterday can be compared', () => {
+    const accounts = [{ provider: 'claude', slotId: 'default', label: 'Claude · main', records: [
+      rec({ id: 'a', ts: day(0), model: 'claude-opus-5-5', input: 1e6 }),
+      rec({ id: 'b', ts: day(0), model: 'claude-fable-5-2', output: 1e6 }),
+      rec({ id: 'c', ts: day(1), model: 'claude-opus-5-5', input: 2e6 }),
+    ] }]
+    const s = summarize(accounts, {}, NOW)
+    expect(s.todayKey).toBe('2026-11-25')
+    expect(s.yesterdayKey).toBe('2026-11-24')
+    const today = s.daily.find(d => d.key === s.todayKey)
+    const yesterday = s.daily.find(d => d.key === s.yesterdayKey)
+    expect(today.requests).toBe(2)
+    expect(today.models.map(m => m.model).sort()).toEqual(['claude-fable-5-2', 'claude-opus-5-5'])
+    expect(yesterday.models).toEqual([expect.objectContaining({ model: 'claude-opus-5-5', tokens: 2e6, requests: 1 })])
+  })
+
+  it('counts unpriced models as tokens with no dollars rather than dropping them', () => {
+    const accounts = [{ provider: 'codex', slotId: 'default', label: 'Codex · main', records: [
+      rec({ id: 'x', ts: day(0), model: 'gpt-5.3-codex', input: 1000 }),
+    ] }]
+    const today = summarize(accounts, {}, NOW).daily.find(d => d.key === '2026-11-25')
+    expect(today.tokens).toBe(1000)
+    expect(today.usd).toBe(0)
+  })
+})
