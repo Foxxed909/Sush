@@ -1066,6 +1066,8 @@ export default function SushOffice({
   usePolling(() => setPeekTick(n => n + 1), 1000, !!peekId)
   const peek = useMemo(
     () => (peekId ? deskPeek({ items: replies[peekId] ? [{ type: 'assistant', text: replies[peekId] }] : null, tail: terminalTail(peekId, 12) }) : null),
+    // peekTick is not read in the body: it is the trigger that re-reads the terminal.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [peekId, replies, peekTick]
   )
 

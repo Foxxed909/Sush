@@ -15,7 +15,7 @@ const CURSORS = ['block', 'bar', 'underline']
 // Right-panel tab chooser: tap a chip to show/hide that tab in the sidebar
 // strip. Agent stays mandatory (it's the panel's whole point). Stored as a
 // hidden-list so new tabs Sush ships appear by default.
-function PanelTabChooser({ accent, settings, set }) {
+function PanelTabChooser({ settings, set }) {
   const hidden = new Set(Array.isArray(settings.hiddenPanelTabs) ? settings.hiddenPanelTabs : DEFAULT_HIDDEN_TABS)
   const toggle = (id) => {
     const next = new Set(hidden)

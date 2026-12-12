@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react'
 import StatusIcon from './StatusIcon'
 import Icon from './Icons'
 import { accentVars } from '../lib/ui'
@@ -168,10 +168,10 @@ export default function Seducia({
   // Project scope: only this workspace's sessions, default dir = its cwd.
   const scopedTabs = scope?.groupId ? tabs.filter(t => t.groupId === scope.groupId) : tabs
   const scopedCwd = scope?.cwd || activeCwd
-  const dirs = [
+  const dirs = useMemo(() => [
     ...(scopedCwd ? [{ cwd: scopedCwd, label: sharedPathLabel(scopedCwd) }] : []),
     ...recentSessions.map(s => ({ cwd: s.cwd, label: s.label }))
-  ]
+  ], [scopedCwd, recentSessions])
 
   const [value, setValue] = useState('')
   const [listening, setListening] = useState(false)

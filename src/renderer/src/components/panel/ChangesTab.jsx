@@ -28,7 +28,7 @@ function DiffView({ text }) {
   )
 }
 
-function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
+function ChangesTab({ accent, cwd, onOpenFile }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [commitMsg, setCommitMsg] = useState('')
