@@ -79,6 +79,9 @@ contextBridge.exposeInMainWorld('sush', {
     return () => ipcRenderer.removeListener('sush:power-changed', listener)
   },
   popoutThread: (payload) => ipcRenderer.invoke('sush:popout-thread', payload),
+  mcpList: () => ipcRenderer.invoke('sush:mcp-list'),
+  mcpAdd: (payload) => ipcRenderer.invoke('sush:mcp-add', payload),
+  mcpRemove: (payload) => ipcRenderer.invoke('sush:mcp-remove', payload),
   machineHealth: () => ipcRenderer.invoke('sush:machine-health'),
   keepAwake: (on) => ipcRenderer.invoke('sush:keep-awake', !!on),
   setLocked: (locked) => ipcRenderer.invoke('sush:set-locked', locked === true),
