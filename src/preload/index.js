@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('sush', {
   // privileged preload instead of relying on a renderer-only legacy field.
   pathForFile: (file) => webUtils.getPathForFile(file),
   startPty: (payload) => ipcRenderer.invoke('sush:pty-start', payload),
+  agentRunning: (payload) => ipcRenderer.invoke('sush:agent-running', payload),
   ptyInput: (payload) => ipcRenderer.send('sush:pty-input', payload),
   ptyResize: (payload) => ipcRenderer.send('sush:pty-resize', payload),
   onPtyData: (callback) => {

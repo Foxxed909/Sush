@@ -1,9 +1,10 @@
+import { findAgentProcess, processAlive } from './agent-process'
 import { createPtyLaunchGate } from './pty-launch-gate'
 import { createPtyOutputBatcher } from './pty-output-batcher'
 import { ipcMain, app, clipboard, Tray, Menu, nativeImage, powerMonitor } from 'electron'
 import { execFile, execFileSync, spawn } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, statSync, readdirSync } from 'fs'
-import { dirname, isAbsolute, join, parse, resolve } from 'path'
+import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'path'
 import { promisify } from 'util'
 import { createOsc7Parser } from './osc7'
 
@@ -926,9 +927,11 @@ function normalizeBootCommand(command) {
 }
 
 function writeShellCommands(proc, commands) {
+  let lastWritten = null
   for (const command of commands.map(normalizeBootCommand).filter(Boolean)) {
-    try { proc.write(`${command}\r`) } catch {}
+    try { proc.write(command + '\r'); lastWritten = command } catch { lastWritten = null }
   }
+  return lastWritten
 }
 
 // Deliberately reads the module-level `mainWin` (not a captured window ref):
@@ -1095,6 +1098,7 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
     tabId,
     label: shellCwd.split(/[\\/]/).filter(Boolean).pop() || shell.label,
     pid: proc.pid,
+    agentId,
     shell: [shell.file, ...shell.args].join(' '),
     shellId: shell.id,
     shellLabel: shell.label,
@@ -1140,7 +1144,9 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
       session.bootTimer = null
       session.onFirstPrompt = null
       if (session.status !== 'running' || ptySessions.get(tabId) !== session) return
-      writeShellCommands(proc, queuedBootCommands)
+      if (writeShellCommands(proc, queuedBootCommands) !== bootCmd) return
+      session.bootCommand = bootCmd
+      session.bootSentAt = Date.now()
     }
     if (waitsForPrompt) session.onFirstPrompt = flush
     session.bootTimer = setTimeout(flush, waitsForPrompt ? 8000 : 900)
@@ -1177,7 +1183,8 @@ async function startPtySession({ tabId, cols, rows, cwd, shellId, profileId, res
     clearTimeout(session.bootTimer)
     session.status = 'exited'
     session.lastActiveAt = Date.now()
-    if (scrollback) scrollback.persist(tabId)
+    // The PTY has stopped, but its tab still supports handoff and export.
+    scrollback?.persist(tabId, { keepOpen: true })
     sendPtyState(mainWin, session)
     ptySessions.delete(tabId)
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('sush:pty-exit', { tabId, exitCode, signal })
@@ -1205,14 +1212,15 @@ const ptyLaunchGate = createPtyLaunchGate({
 
 function closePtySession(tabId, { sync = false } = {}) {
   ptyLaunchGate.cancel(tabId)
+  // These belong to the tab even if its PTY exited or never launched.
+  clearTabTimer(tabId)
+  scrollback?.persist(tabId)
   const session = ptySessions.get(tabId)
   if (!session) return
   session.output.discard()
   clearTimeout(session.bootTimer)
   session.bootTimer = null
   session.onFirstPrompt = null
-  if (scrollback) scrollback.persist(tabId)
-  clearTabTimer(tabId)   // Bug fix: clean up any pending timer for this session
   ptySessions.delete(tabId)
   if (process.platform === 'win32' && session.pid) {
     // Fire-and-forget async kill: the old execFileSync froze the main process
@@ -1233,7 +1241,7 @@ function closePtySession(tabId, { sync = false } = {}) {
 }
 
 function closeAllPtySessions({ sync = false } = {}) {
-  for (const tabId of [...ptySessions.keys()]) closePtySession(tabId, { sync })
+  for (const tabId of new Set([...ptySessions.keys(), ...contexts.keys()])) closePtySession(tabId, { sync })
 }
 
 function stopIdentityRuntime({ sync = false, preserveOauthProvider = null } = {}) {
@@ -1449,6 +1457,23 @@ export function registerIpcHandlers(win) {
   if (process.platform === 'win32') ensurePowerShellBootstrap()
 
   ipcMain.handle('sush:pty-start', (event, payload) => ptyLaunchGate.launch(payload))
+
+  // Only explicit agent submissions probe, never individual keystrokes.
+  // Concurrent submissions (including a crew launch) share one process list.
+  let processList = null
+  ipcMain.handle('sush:agent-running', async (event, { tabId }) => {
+    const session = ptySessions.get(tabId)
+    if (!session?.bootCommand || Date.now() - session.bootSentAt < 1500) return false
+    // A full process list can take seconds on Windows. Once the agent is
+    // found, later sends only check that the same process is still alive.
+    if (processAlive(session.agentPid)) return true
+    session.agentPid = null
+    processList ??= si.processes().finally(() => { processList = null })
+    const { list } = await processList
+    if (ptySessions.get(tabId) !== session) return false
+    session.agentPid = findAgentProcess(session, list)
+    return session.agentPid !== null
+  })
 
   ipcMain.on('sush:pty-input', (event, { tabId, data }) => {
     // node-pty throws if the PTY died between the renderer's check and this
@@ -2418,6 +2443,15 @@ export function registerIpcHandlers(win) {
     try {
       const status = (await execFileAsync('git', ['status', '--porcelain'], gitOpts(dir))).stdout.trim()
       if (status) return { ok: false, dirty: true, changes: status.split('\n').length }
+      // The renderer may have changed or a shell may have entered the
+      // checkout while Git status was running.
+      for (const session of ptySessions.values()) {
+        if (!session.cwd) continue
+        const child = relative(dir, session.cwd)
+        if (!isAbsolute(child) && child !== '..' && !child.startsWith('..' + sep)) {
+          return { ok: false, error: 'A terminal is using this worktree' }
+        }
+      }
       const root = dirname(dirname(dir))
       await execFileAsync('git', ['worktree', 'remove', dir], gitOpts(root, { timeout: 60000 }))
       return { ok: true }

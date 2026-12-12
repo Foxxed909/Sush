@@ -8,12 +8,14 @@
 // live shell cwd, which changes on every `cd`. Sessions with no folder yet
 // fall back to their workspace group, then to themselves.
 
+const windowsPath = /^[a-z]:[\\/]|^\\\\/i
+
 export function normalizePathKey(path) {
   const value = String(path ?? '')
-  const windowsPath = /^[a-z]:[\\/]|^\\\\/i.test(value)
-  const normalized = value.replace(/\\/g, '/').replace(/\/+$/, '')
+  const windows = windowsPath.test(value)
+  const normalized = (windows ? value.replace(/\\/g, '/') : value).replace(/\/+$/, '')
   const key = normalized || (value.startsWith('/') ? '/' : '')
-  return windowsPath ? key.toLowerCase() : key
+  return windows ? key.toLowerCase() : key
 }
 
 export function workspaceKey(tab) {
@@ -25,7 +27,8 @@ export function workspaceKey(tab) {
 }
 
 export function folderName(path) {
-  const bits = String(path ?? '').replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean)
+  const value = String(path ?? '')
+  const bits = value.split(windowsPath.test(value) ? /[\\/]/ : '/').filter(Boolean)
   return bits[bits.length - 1] || String(path ?? '')
 }
 

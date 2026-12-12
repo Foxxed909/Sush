@@ -15,6 +15,36 @@ const WRAP_KEY = 'sush-shell-diff-wrap'
 const MAX_UNTRACKED = 20
 const MAX_LINES_PER_FILE = 1200
 
+// Bound Git subprocesses without presenting a partial preview as a clean tree.
+export async function readUntracked(files, cwd, read) {
+  const paths = files.filter(f => (f.rawStatus || f.status) === '??')
+  const results = await Promise.all(paths.slice(0, MAX_UNTRACKED).map(async ({ path }) => {
+    try { return await read({ cwd, path, untracked: true }) } catch { return null }
+  }))
+  const previews = results.filter(result => result?.ok && result.diff)
+  const omitted = paths.length - results.length
+  const failed = results.length - previews.length
+  const clipped = previews.filter(result => result.truncated).length
+  const warnings = [omitted && `${omitted} omitted`, failed && `${failed} failed`, clipped && `${clipped} truncated`]
+    .filter(Boolean).join(', ')
+  return { text: previews.map(result => result.diff).join('\n'), warnings }
+}
+
+export function DiffNotice({ state, empty, scope }) {
+  if (state.loading) return empty ? <div className="sd-empty">Reading changes…</div> : null
+  if (!state.repo && !state.error) return <div className="sd-empty">This folder is not a git repository.</div>
+  const complete = !state.error && !state.tooLarge && !state.truncated && !state.warnings
+  return (
+    <>
+      {state.error && <div className="sd-empty is-error">{state.error}</div>}
+      {state.tooLarge && <div className="sd-empty">These changes are too large to show here — use Commit… or a terminal `git diff`.</div>}
+      {state.truncated && !state.tooLarge && <div className="sd-gap">Diff truncated — showing the first 300,000 characters.</div>}
+      {state.warnings && <div className="sd-gap">Untracked previews: {state.warnings}. Open Commit… for the file list.</div>}
+      {empty && complete && <div className="sd-empty">{scope === 'all' ? 'No changes against HEAD.' : 'None of this turn’s files differ from HEAD any more.'}</div>}
+    </>
+  )
+}
+
 function samePath(repoRel, turnPath) {
   const a = String(repoRel || '').replace(/\\/g, '/')
   const b = String(turnPath || '').replace(/\\/g, '/')
@@ -117,13 +147,18 @@ export default function ShellDiffPanel({ cwd, activeTab, onCommit }) {
     try {
       const status = await window.sush?.gitStatus?.({ cwd })
       if (id !== requestRef.current) return
-      if (!status?.repo) { lastTextRef.current = null; setFiles([]); setState({ loading: false, error: '', truncated: false, repo: false }); return }
+      if (!status?.repo) {
+        lastTextRef.current = null
+        setFiles([])
+        setState({ loading: false, repo: false, error: status ? status.error : 'Could not read Git status.' })
+        return
+      }
       const dir = status.dir || cwd
       const head = await window.sush?.gitDiffHead?.({ cwd: dir })
-      const untracked = (status.files || []).filter(f => String(f.rawStatus || f.status || '').startsWith('??')).slice(0, MAX_UNTRACKED)
-      const extra = await Promise.all(untracked.map(f => window.sush?.gitDiffFile?.({ cwd: dir, path: f.path, untracked: true }).catch(() => null)))
       if (id !== requestRef.current) return
-      const text = [head?.diff || '', ...extra.map(r => r?.diff || '')].join('\n')
+      const extra = await readUntracked(status.files || [], dir, window.sush?.gitDiffFile)
+      if (id !== requestRef.current) return
+      const text = [head?.diff || '', extra.text].join('\n')
       // Unchanged working tree: keep the parsed files (and every rendered row).
       if (text !== lastTextRef.current) {
         lastTextRef.current = text
@@ -131,7 +166,8 @@ export default function ShellDiffPanel({ cwd, activeTab, onCommit }) {
       }
       setState({
         loading: false,
-        error: head?.ok === false ? head.error : '',
+        error: head?.ok ? '' : head?.error || 'Could not read the diff.',
+        warnings: extra.warnings,
         truncated: !!head?.truncated,
         tooLarge: !!head?.tooLarge,
         repo: true
@@ -203,14 +239,7 @@ export default function ShellDiffPanel({ cwd, activeTab, onCommit }) {
         <button className="sd-commit" onClick={onCommit} title="Stage and commit">Commit…</button>
       </div>
       <div className="sd-files sush-scroll">
-        {state.loading && !files.length && <div className="sd-empty">Reading changes…</div>}
-        {!state.loading && !state.repo && <div className="sd-empty">This folder is not a git repository.</div>}
-        {!state.loading && state.repo && !scoped.length && !state.error && (
-          <div className="sd-empty">{scope === 'all' ? 'No changes against HEAD.' : 'None of this turn’s files differ from HEAD any more.'}</div>
-        )}
-        {state.error && <div className="sd-empty is-error">{state.error}</div>}
-        {state.tooLarge && <div className="sd-empty">These changes are too large to show here — use Commit… or a terminal `git diff`.</div>}
-        {state.truncated && !state.tooLarge && <div className="sd-gap">Diff truncated — showing the first 300,000 characters.</div>}
+        <DiffNotice state={state} empty={!scoped.length} scope={scope} />
         {scoped.map(file => (
           <FileSection
             key={file.path}

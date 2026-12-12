@@ -6,9 +6,14 @@ export function terminalInputAllowed(inputLocked, data) {
   return !inputLocked || data === '\x03'
 }
 
-export function terminalInputTargets(tabId, broadcastTabIds) {
+export function terminalInputTargets(tabId, broadcastTabIds, lockedTabIds, data) {
+  // A locked source cannot relay input. An unlocked source still needs to
+  // respect each destination's guard, including during a workspace meeting.
+  const allowed = id => id && terminalInputAllowed(lockedTabIds?.has(id), data)
+  if (!allowed(tabId)) return []
+  if (!broadcastTabIds) return [tabId]
   const ids = Array.isArray(broadcastTabIds) ? broadcastTabIds : []
-  return [...new Set([tabId, ...ids])].filter(Boolean)
+  return [...new Set([tabId, ...ids])].filter(allowed)
 }
 
 // Who a broadcast reaches. 'all' types into every session; 'workspace' fences

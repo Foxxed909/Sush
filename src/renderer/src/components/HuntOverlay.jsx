@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { scheduleHunt } from '../lib/huntSearch'
 import Icon from './Icons'
 import { rgba } from '../lib/ui'
 
@@ -10,36 +11,24 @@ import { rgba } from '../lib/ui'
 
 export default function HuntOverlay({ accent, tabs = [], onJump, onClose }) {
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState([])
+  const [reply, setReply] = useState(null)
   const [idx, setIdx] = useState(0)
-  const [searched, setSearched] = useState(false)
   const inputRef = useRef(null)
-  const reqRef = useRef(0)
+  const searched = reply?.query === query
+  const results = searched ? reply.results : null
 
   useEffect(() => { inputRef.current?.focus() }, [])
 
-  // Debounced live search; stale responses are dropped by the request id.
-  useEffect(() => {
-    const term = query.trim()
-    if (term.length < 2) { setResults([]); setSearched(false); return }
-    const id = ++reqRef.current
-    const t = setTimeout(() => {
-      window.sush?.huntSearch?.({ term })
-        .then(r => {
-          if (id !== reqRef.current) return
-          setResults(r?.ok ? (r.results || []) : [])
-          setSearched(true)
-        })
-        .catch(() => { if (id === reqRef.current) { setResults([]); setSearched(true) } })
-    }, 180)
-    return () => clearTimeout(t)
-  }, [query])
+  useEffect(() => scheduleHunt(query,
+    term => window.sush?.huntSearch?.({ term }),
+    results => setReply({ query, results })
+  ), [query])
 
   // Flatten to one row per matched line so arrow keys walk hits, not sessions.
   const rows = useMemo(() => {
     const liveIds = new Set(tabs.map(t => t.id))
     const out = []
-    for (const r of results) {
+    for (const r of results || []) {
       const jumpable = !r.saved && liveIds.has(r.tabId)
       for (const line of r.lines || []) {
         out.push({ tabId: r.tabId, saved: !!r.saved, jumpable, label: r.label, line: line.line, text: line.text })
@@ -92,7 +81,7 @@ export default function HuntOverlay({ accent, tabs = [], onJump, onClose }) {
           <input
             ref={inputRef}
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => { setReply(null); setQuery(e.target.value) }}
             onKeyDown={handleKey}
             placeholder="Hunt across every session's output..."
             spellCheck={false}

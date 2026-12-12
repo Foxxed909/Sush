@@ -5,9 +5,9 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { isAppChord } from '../lib/keymap'
-import { terminalInputAllowed, terminalInputTargets } from '../lib/terminalInput'
+import { terminalInputTargets } from '../lib/terminalInput'
 import '@xterm/xterm/css/xterm.css'
-import { registerTerminal, unregisterTerminal } from '../lib/terminalRegistry'
+import { isComposerPaste, registerTerminal, unregisterTerminal } from '../lib/terminalRegistry'
 import { loadContextBudget } from '../lib/contextBudget'
 import { FONT_FALLBACKS, LINE_HEIGHT_DEFAULT } from '../lib/terminalPrefs'
 
@@ -30,7 +30,7 @@ export function useTerminal({
   persistScrollback = true,
   transparentBg = false,
   powerSaver = false,
-  inputLocked = false,
+  lockedTabIds,
   onAutoCopy,
   onCommand,
   onSessionState,
@@ -94,10 +94,10 @@ export function useTerminal({
   }, [broadcastTabIds])
 
   // Usage Guard "block" mode: drop keystrokes bound for this PTY while locked.
-  const inputLockedRef = useRef(inputLocked)
+  const lockedTabIdsRef = useRef(lockedTabIds)
   useEffect(() => {
-    inputLockedRef.current = inputLocked
-  }, [inputLocked])
+    lockedTabIdsRef.current = lockedTabIds
+  }, [lockedTabIds])
 
   useEffect(() => {
     accentRef.current = theme?.ui?.accent ?? '#ff6b9d'
@@ -136,8 +136,9 @@ export function useTerminal({
   }, [])
 
   const sendPtyInput = useCallback((data, { broadcast = false } = {}) => {
-    if (!data || !terminalInputAllowed(inputLockedRef.current, data)) return false
-    const targets = broadcast ? terminalInputTargets(tabId, broadcastTabIdsRef.current) : [tabId]
+    if (!data) return false
+    const targets = terminalInputTargets(tabId, broadcast ? broadcastTabIdsRef.current : null, lockedTabIdsRef.current, data)
+    if (!targets.length) return false
     for (const targetId of targets) window.sush.ptyInput({ tabId: targetId, data })
     return true
   }, [tabId])
@@ -253,7 +254,7 @@ export function useTerminal({
     const inputDisposable = term.onData((data) => {
       // Usage Guard block: swallow input to this session while the guard is
       // tripped — except Ctrl+C, so a runaway stream can still be interrupted.
-      if (!sendPtyInput(data, { broadcast: true })) return
+      if (!sendPtyInput(data, { broadcast: !isComposerPaste(term) })) return
       if (data === '\r') {
         const command = commandBuffer.trim()
         // Notify completion of a previously flagged long command
