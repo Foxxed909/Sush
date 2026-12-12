@@ -151,11 +151,15 @@ function ChangesTab({ accent, cwd, onOpenFile }) {
     if (!targetCwd || targetCwd !== cwd) return
     const requestId = loadRequestRef.current
     setLoading(true)
-    const update = shouldStage ? window.sush.gitStage : window.sush.gitUnstage
     setCommitResult(null)
     let result
     try {
-      result = await update({ cwd: data.dir || targetCwd, file })
+      // Inside the try: a missing bridge must still end in load(), or the
+      // panel would stay on "Reading changes...".
+      const update = shouldStage ? window.sush?.gitStage : window.sush?.gitUnstage
+      result = update
+        ? await update({ cwd: data.dir || targetCwd, file })
+        : { ok: false, error: 'Git is not available in this window' }
     } catch (e) {
       result = { ok: false, error: e.message }
     }
