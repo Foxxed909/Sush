@@ -215,6 +215,7 @@ function makeTab(profile, options = {}) {
     workspaceCwd: options.workspaceCwd ?? cwd,
     sessionRootCwd: options.sessionRootCwd ?? cwd,
     bootCommand: options.command ?? null,
+    unsent: options.unsent,
     agentId: options.agentId ?? null,
     model: options.model ?? null,
     effort: options.effort ?? null,
@@ -1591,8 +1592,9 @@ export default function App() {
     // closeGroup) always read the most recent value, not a stale snapshot.
     const wasActive = id === activeIdRef.current
 
-    // A queued prompt for a closing tab would otherwise leak forever.
-    prompts.cancel(id)
+    // Only an internal restart has a replacement tab to receive drafts.
+    const unsent = !rememberClosed && closing ? prompts.restartDrafts(closing) : undefined
+    if (!unsent) prompts.cancel(id)
 
     window.sush.closeTab({ tabId: id })
     // A user close also retires the session's own worktree, once its PTY has
@@ -1621,6 +1623,7 @@ export default function App() {
     // User closes return to Home; internal restarts keep the workspace canvas
     // stable while the replacement PTY is created.
     if (wasActive && returnHome) { setHomeView('dashboard'); setView('home') }
+    return unsent
   }, [rememberSession, worktreeCleanup, prompts])
 
   useEffect(() => {
@@ -1660,8 +1663,10 @@ export default function App() {
     if (!command) return { ok: false, error: 'unsupported-provider' }
 
     const { cwd, workspaceCwd, sessionRootCwd, label, groupId, groupLabel, worktree } = tab
-    closeTab(tabId, { rememberClosed: false, returnHome: false })
+    const unsent = closeTab(tabId, { rememberClosed: false, returnHome: false })
+    if (!unsent) return { ok: false, error: 'session-closed' }
     openTab(profiles[0], {
+      unsent,
       cwd: sessionRootCwd || cwd,
       workspaceCwd: workspaceCwd || sessionRootCwd || cwd,
       sessionRootCwd: sessionRootCwd || cwd,
@@ -1692,8 +1697,10 @@ export default function App() {
       const sw = await window.sush.accountsSwitch({ provider, slotId })
       if (!sw?.ok) return sw || { ok: false }
       const { cwd, workspaceCwd, sessionRootCwd, label, groupId, groupLabel, model, effort, permission, worktree } = tab
-      closeTab(tabId, { rememberClosed: false, returnHome: false })
+      const unsent = closeTab(tabId, { rememberClosed: false, returnHome: false })
+      if (!unsent) return { ok: false, error: 'session-closed' }
       openTab(profiles[0], {
+        unsent,
         cwd: sessionRootCwd || cwd,
         workspaceCwd: workspaceCwd || sessionRootCwd || cwd,
         sessionRootCwd: sessionRootCwd || cwd,

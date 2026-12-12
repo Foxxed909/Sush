@@ -12,6 +12,14 @@ export function createPromptQueue({ lookup, ready, send, hold }) {
     queues.delete(id)
   }
 
+  // A replacement CLI can use a different model or account. Carry text
+  // only, never the old submission intent or its in-flight readiness check.
+  function restartDrafts(tab) {
+    const items = queues.get(tab.id)?.items || []
+    cancel(tab.id)
+    return [...(tab.unsent || []), ...items.map(item => item.text)]
+  }
+
   function recover(id, q) {
     if (queues.get(id) !== q) return
     cancel(id)
@@ -50,5 +58,5 @@ export function createPromptQueue({ lookup, ready, send, hold }) {
     q.items.push({ text, submit })
   }
 
-  return { enqueue, cancel, clear: () => queues.forEach((q, id) => cancel(id)) }
+  return { enqueue, cancel, restartDrafts, clear: () => queues.forEach((q, id) => cancel(id)) }
 }

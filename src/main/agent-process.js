@@ -1,19 +1,25 @@
 const base = name => String(name || '').split(/[\\/]/).pop().replace(/\.(exe|cmd|ps1|bat)$/i, '').toLowerCase()
 
+// Match package entry points, never just a folder or script named after
+// a provider. Unknown wrappers fall back to manual draft recovery.
+const entryPoints = new Map([
+  ['codex', '/@openai/codex/bin/codex.js'],
+  ['claude', '/@anthropic-ai/claude-code/cli.js'],
+  ['gemini', '/@google/gemini-cli/dist/index.js'],
+  ['opencode', '/node_modules/opencode-ai/bin/opencode']
+])
+
 function matchesAgent(p, target) {
   const name = base(p.name)
   if (name === target) return true
-  // npm shims commonly launch node.exe .../@vendor/<agent>/cli.js.
-  if (!['node', 'bun', 'deno'].includes(name)) return false
-  const command = (String(p.command || '') + ' ' + String(p.params || '')).toLowerCase().replace(/\\/g, '/')
-  const script = command.split(/[\s"']+/).find(arg => /\.[cm]?js$/.test(arg))
-  if (!script) return false
-  const parts = script.split('/')
-  const entry = parts.pop().replace(/\.[cm]?js$/, '')
-  if (entry === target) return true
-  // An ordinary node /projects/codex/setup.js must not count as the CLI.
-  return ['cli', 'index', 'main'].includes(entry) &&
-    parts.some(part => [target, target + '-cli', target + '-code', target + '-ai'].includes(part))
+  const entry = entryPoints.get(target)
+  if (!entry || !['node', 'bun', 'deno'].includes(name)) return false
+  // systeminformation can supply the command line together or split at
+  // the executable. Only consider the script, never later user arguments.
+  const command = [p.command, p.params].filter(Boolean).join(' ').trim().toLowerCase().replace(/\\/g, '/')
+  const args = command.replace(/^(?:"[^"]*"|'[^']*'|\S+)\s+/, '')
+  const script = args.match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/)?.slice(1).find(Boolean)
+  return !!script && script.endsWith(entry)
 }
 
 // A prompt, idle PTY, or echoed launch command alone does not prove the CLI
