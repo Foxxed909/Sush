@@ -32,8 +32,8 @@ export default function ThreadView({ accent, activeTab, onOpenDiff }) {
   }
 
   const shortId = state?.sessionId ? state.sessionId.slice(0, 8) : null
-  const providerName = WAITING[activeTab?.agentId]?.name || 'The agent'
-  const waitingHint = WAITING[activeTab?.agentId]?.hint || WAITING.claude.hint
+  const provider = WAITING[activeTab?.agentId]
+  const providerName = provider?.name || 'the agent'
   const working = state?.state === 'working'
 
   return (
@@ -43,8 +43,8 @@ export default function ThreadView({ accent, activeTab, onOpenDiff }) {
           {!state?.bound && !error && (
             <div className="shell-thread-empty">
               <Icon name="fileText" size={18} />
-              <strong>Waiting for {providerName} to identify this session…</strong>
-              <span>{waitingHint}</span>
+              <strong>{provider ? `Waiting for ${provider.name} to identify this session…` : 'No structured transcript available.'}</strong>
+              <span>{provider?.hint || 'Open the terminal to follow this session.'}</span>
             </div>
           )}
           {state?.bound && !state.transcriptAvailable && !items.length && (

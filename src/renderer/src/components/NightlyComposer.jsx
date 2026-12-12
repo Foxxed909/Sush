@@ -21,7 +21,7 @@ function compactTokens(value) {
 // variant="t3": the Nightly shell's composer, after T3 Code's ChatComposer
 // (MIT, (c) 2026 T3 Tools Inc.) — one card, round send, and a branch toolbar
 // under it. The default variant is the Stable (Quiet Nights) composer.
-export default function NightlyComposer({ activeTab, providerMeta, accent, disabled = false, onSend, onOpenLauncher, onChangeSessionModel, hushSlotRef, variant = 'default', onOpenPane, onNewThread }) {
+export default function NightlyComposer({ activeTab, providerMeta, accent, disabled = false, onSend, onRestoreUnsent, onOpenLauncher, onChangeSessionModel, hushSlotRef, variant = 'default', onOpenPane, onNewThread }) {
   const t3 = variant === 't3'
   const branchRoot = t3 ? (activeTab?.sessionRootCwd || activeTab?.workspaceCwd || activeTab?.cwd || null) : null
   const branch = useGitBranch(branchRoot)
@@ -77,6 +77,15 @@ export default function NightlyComposer({ activeTab, providerMeta, accent, disab
   return (
     <div className={`nightly-composer-wrap${t3 ? ' is-t3' : ''}`}>
       <div className="nightly-composer">
+        {!!activeTab?.unsent?.length && (
+          <button type="button" onClick={() => {
+            setValue(prev => [prev, ...activeTab.unsent].filter(Boolean).join('\n\n'))
+            onRestoreUnsent()
+            ref.current?.focus()
+          }}>
+            Restore unsent messages ({activeTab.unsent.length}) to draft
+          </button>
+        )}
         <textarea
           ref={ref}
           value={value}
