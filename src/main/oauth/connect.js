@@ -190,7 +190,13 @@ async function handleCallback(req, res, cfg, flow) {
     emitOauthEvent({ provider: flow.provider, phase: 'error', error: msg })
   }
 
-  if (url.searchParams.get('state') !== flow.state) { fail('State mismatch. Close this tab and try again.'); return }
+  // A request with the wrong state is not this flow's callback: any page or
+  // local process can hit the loopback port. Reject it without ending the real
+  // flow, so a stray request cannot cancel a connect the user is completing.
+  if (url.searchParams.get('state') !== flow.state) {
+    respond(res, 'Connect failed', 'State mismatch. This request was ignored; return to Sush and try again.', 400)
+    return
+  }
   if (url.searchParams.get('error')) {
     respond(res, 'Connect cancelled', 'You can close this tab.')
     stopActive(false)
@@ -306,14 +312,27 @@ export function disconnectProvider({ provider } = {}) {
   return { ok: true }
 }
 
-async function freshAccessToken(provider) {
-  const cfg = PROVIDERS[provider]
+// Refresh tokens can be single-use (rotating), so two concurrent refreshes with
+// the same token would make the second one fail and look like a dead login.
+// Concurrent callers for the same identity and provider share one refresh.
+const refreshesInFlight = new Map()
+
+function freshAccessToken(provider) {
   const userId = getActiveUser()?.id
-  const epoch = runtimeEpoch
+  const key = `${userId}:${provider}`
+  if (refreshesInFlight.has(key)) return refreshesInFlight.get(key)
   const t = readTokens(provider)
   if (!t) return { error: 'Not connected.' }
   if (!t.expires_at || Date.now() < t.expires_at - 60000) return { token: t.access_token }
   if (!t.refresh_token) return { error: 'Token expired and no refresh token was issued. Reconnect.' }
+  const pending = refreshAccessToken(provider, t, userId, runtimeEpoch)
+    .finally(() => refreshesInFlight.delete(key))
+  refreshesInFlight.set(key, pending)
+  return pending
+}
+
+async function refreshAccessToken(provider, t, userId, epoch) {
+  const cfg = PROVIDERS[provider]
   const params = {
     grant_type: 'refresh_token',
     refresh_token: t.refresh_token,
@@ -396,9 +415,9 @@ export async function testProvider({ provider } = {}) {
 // The browser needs a complete response for every loopback OAuth outcome.
 // Keep this local to the provider-connect flow; Google sign-in has its own
 // callback page because it returns a different kind of identity payload.
-function respond(res, title, body) {
+function respond(res, title, body, status = 200) {
   try {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+    res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' })
     res.end([
       '<!doctype html><html><body style="font-family:system-ui;background:#0b0d11;color:#dfe3ea;',
       'display:flex;align-items:center;justify-content:center;height:100vh;margin:0">',
