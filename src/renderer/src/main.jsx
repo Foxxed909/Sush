@@ -6,6 +6,12 @@ import { initUserScope } from './lib/userScope'
 initUserScope()
 
 import App from './App'
+import PopoutThread from './components/PopoutThread'
 import './index.css'
 
-ReactDOM.createRoot(document.getElementById('root')).render(<App />)
+// A thread popped out into its own window loads the same page with
+// #popout=<tabId>, and renders only that thread's terminal.
+const popout = new URLSearchParams(location.hash.slice(1))
+ReactDOM.createRoot(document.getElementById('root')).render(
+  popout.get('popout') ? <PopoutThread tabId={popout.get('popout')} title={popout.get('title') || ''} /> : <App />
+)
