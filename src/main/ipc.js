@@ -38,7 +38,7 @@ import { getCredits } from './credits'
 import { licensePublic, redeemCode, clearLicense, featuresOf, can, setLicenseChangeSender } from './license'
 import { resolveExecutable, shimSpawnSpec } from './exec'
 import { createCapabilityCache } from './provider-capabilities'
-import { parseGitPorcelainZ } from './git-porcelain'
+import { readChanges, updateIndex } from './git-changes'
 import { clipDiff, diffArgs } from './git-diff'
 import { sensitiveWritePath } from './fs-guard'
 import {
@@ -716,16 +716,7 @@ async function getGitStatus(cwd) {
   const dir = existingDirectory(cwd)
   if (!dir) return { repo: false, dir: String(cwd || ''), files: [], error: 'Working directory does not exist' }
   try {
-    const branch = await execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], gitOpts(dir))
-      .then(r => r.stdout.trim())
-      .catch(() => null)
-    if (!branch) return { repo: false, dir, files: [] }
-
-    const { stdout } = await execFileAsync('git', ['-c', 'core.quotepath=false', 'status', '--porcelain=v1', '-z', '--untracked-files=all'], {
-      ...gitOpts(dir), maxBuffer: 1024 * 1024 * 4
-    })
-    const files = parseGitPorcelainZ(stdout)
-    return { repo: true, dir, branch, files }
+    return await readChanges(gitOpts(dir))
   } catch (err) {
     return { repo: false, dir, files: [], error: err.message }
   }
@@ -2282,34 +2273,19 @@ export function registerIpcHandlers(win) {
   })
 
   // ── Git Commit Helpers ────────────────────────────────────────────────────
-  ipcMain.handle('sush:git-stage', async (event, { cwd, file } = {}) => {
+  const changeIndex = stage => async (event, { cwd, file } = {}) => {
     const dir = existingDirectory(cwd)
     if (!dir) return { ok: false, error: 'Working directory does not exist' }
     if (typeof file !== 'string' || !file || file.includes('\0')) return { ok: false, error: 'A valid file path is required' }
     try {
-      await execFileAsync('git', ['-c', 'core.quotepath=false', 'add', '--', String(file || '')], gitOpts(dir))
+      await updateIndex(gitOpts(dir), file, stage)
       return { ok: true }
     } catch (e) {
       return { ok: false, error: e.message }
     }
-  })
-
-  ipcMain.handle('sush:git-unstage', async (event, { cwd, file } = {}) => {
-    const dir = existingDirectory(cwd)
-    if (!dir) return { ok: false, error: 'Working directory does not exist' }
-    if (typeof file !== 'string' || !file || file.includes('\0')) return { ok: false, error: 'A valid file path is required' }
-    try {
-      await execFileAsync('git', ['-c', 'core.quotepath=false', 'restore', '--staged', '--', String(file || '')], gitOpts(dir))
-      return { ok: true }
-    } catch (e) {
-      try {
-        await execFileAsync('git', ['reset', 'HEAD', '--', String(file || '')], gitOpts(dir))
-        return { ok: true }
-      } catch (e2) {
-        return { ok: false, error: e2.message }
-      }
-    }
-  })
+  }
+  ipcMain.handle('sush:git-stage', changeIndex(true))
+  ipcMain.handle('sush:git-unstage', changeIndex(false))
 
   ipcMain.handle('sush:git-commit', async (event, { cwd, message } = {}) => {
     const dir = existingDirectory(cwd)

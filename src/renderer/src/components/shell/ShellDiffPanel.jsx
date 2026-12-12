@@ -117,7 +117,7 @@ export default function ShellDiffPanel({ cwd, activeTab, onCommit }) {
     try {
       const status = await window.sush?.gitStatus?.({ cwd })
       if (id !== requestRef.current) return
-      if (!status?.repo) { setFiles([]); setState({ loading: false, error: '', truncated: false, repo: false }); return }
+      if (!status?.repo) { lastTextRef.current = null; setFiles([]); setState({ loading: false, error: '', truncated: false, repo: false }); return }
       const dir = status.dir || cwd
       const head = await window.sush?.gitDiffHead?.({ cwd: dir })
       const untracked = (status.files || []).filter(f => String(f.rawStatus || f.status || '').startsWith('??')).slice(0, MAX_UNTRACKED)
@@ -139,10 +139,19 @@ export default function ShellDiffPanel({ cwd, activeTab, onCommit }) {
     } catch (e) {
       if (id === requestRef.current) setState(s => ({ ...s, loading: false, error: e?.message || 'Could not read the diff' }))
     } finally {
-      if (inflightRef.current === cwd) inflightRef.current = null
+      if (id === requestRef.current) inflightRef.current = null
     }
   }, [cwd])
-  useEffect(() => { setScope('all'); setCollapsed(new Set()); lastTextRef.current = null; load() }, [load])
+  useEffect(() => {
+    requestRef.current += 1
+    inflightRef.current = null
+    lastTextRef.current = null
+    setFiles([])
+    setState({ loading: true, error: '', truncated: false, repo: false })
+    setScope('all')
+    setCollapsed(new Set())
+    load()
+  }, [load])
   usePolling(load, 10000, !!cwd)
 
   // Turn scopes: the files each Thread turn edited (bridged Claude sessions).
