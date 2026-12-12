@@ -111,3 +111,45 @@ describe('provider request ownership', () => {
     expect(saveToken).not.toHaveBeenCalled()
   })
 })
+
+describe('loopback callback with a stray state', () => {
+  beforeEach(() => { state.userId = 'oauth-test-user'; vi.clearAllMocks() })
+  afterEach(() => { cancelConnectFlow(); state.openedUrls.length = 0; state.events.length = 0; vi.unstubAllGlobals() })
+
+  it('rejects a wrong-state callback without cancelling the real flow', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({ access_token: 'test-token' }) })))
+    expect(await startConnectFlow({ provider: 'gemini' })).toEqual({ ok: true, manual: false })
+    const authorization = new URL(state.openedUrls[0])
+    const redirect = new URL(authorization.searchParams.get('redirect_uri'))
+
+    const stray = await requestLoopbackCallback(Number(redirect.port), `${redirect.pathname}?state=forged&code=x`)
+    expect(stray.status).toBe(400)
+    expect(state.events).toEqual([])
+
+    const real = await requestLoopbackCallback(
+      Number(redirect.port),
+      `${redirect.pathname}?state=${authorization.searchParams.get('state')}&code=test-code`
+    )
+    expect(real.status).toBe(200)
+    expect(real.body).toContain('Connected to Sush')
+    expect(saveToken).toHaveBeenCalledTimes(1)
+    expect(state.events.some(e => e.phase === 'success')).toBe(true)
+  })
+})
+
+describe('concurrent token refresh', () => {
+  beforeEach(() => { state.userId = 'oauth-test-user'; vi.clearAllMocks() })
+  afterEach(() => { cancelConnectFlow(); state.events.length = 0; vi.unstubAllGlobals() })
+
+  it('shares one refresh request between concurrent callers', async () => {
+    getToken.mockReturnValueOnce(JSON.stringify({ access_token: 'old', refresh_token: 'refresh', expires_at: 1 }))
+    const fetchMock = vi.fn(async () => ({ json: async () => ({ access_token: 'fresh', refresh_token: 'rotated' }) }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const [a, b] = await Promise.all([testProvider({ provider: 'codex' }), testProvider({ provider: 'codex' })])
+    expect(a.ok).toBe(true)
+    expect(b.ok).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(saveToken).toHaveBeenCalledTimes(1)
+  })
+})
