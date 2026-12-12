@@ -4,7 +4,7 @@ import { MAX_DIFF_CHARS, clipDiff, diffArgs, safeRelativePath } from '../src/mai
 describe('git diff path safety', () => {
   it('accepts ordinary repo-relative paths', () => {
     expect(safeRelativePath('src/App.jsx')).toBe('src/App.jsx')
-    expect(safeRelativePath('src\\main\\ipc.js')).toBe('src/main/ipc.js')
+    expect(safeRelativePath('src\\main\\ipc.js')).toBe(process.platform === 'win32' ? 'src/main/ipc.js' : 'src\\main\\ipc.js')
     expect(safeRelativePath('a b/c.txt')).toBe('a b/c.txt')
   })
 

@@ -46,6 +46,7 @@ test('Git porcelain: 4,000 generated records preserve exact names, rename/copy d
       encoded.push(rawStatus + ' ' + path)
       if (rawStatus.includes('R') || rawStatus.includes('C')) encoded.push('?? phantom-source-' + i)
       expected.push({ rawStatus, path, status: rawStatus.trim() })
+      if (rawStatus[0] === 'R') expected.at(-1).renameFrom = '?? phantom-source-' + i
       staged.push(['M', 'A', 'D', 'R', 'C'].includes(rawStatus[0]))
     }
     const parsed = parseGitPorcelainZ(encoded.join('\0') + '\0')

@@ -7,15 +7,18 @@ export function parseGitPorcelainZ(output) {
     const rawStatus = record.slice(0, 2)
     const path = record.slice(3)
     if (!path) continue
-    files.push({
+    const file = {
       status: rawStatus.trim() || '??',
       rawStatus,
       path
-    })
-    // With -z, rename/copy records are `XY destination\0source\0`. The panel
-    // operates on the destination; consume the source record so it is not
-    // mistaken for a second status line.
-    if (/[RC]/.test(rawStatus)) index += 1
+    }
+    // With -z, destination precedes source. Only an index rename needs
+    // both paths reset. A copy must leave its source staged as-is.
+    if (/[RC]/.test(rawStatus)) {
+      const source = records[++index]
+      if (rawStatus[0] === 'R' && source) file.renameFrom = source
+    }
+    files.push(file)
   }
   return files
 }
