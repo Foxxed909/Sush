@@ -65,3 +65,16 @@ Keep appending; newest first.
 - The best first contribution to an unfamiliar repo is the renderer that
   three surfaces share (markdown), not the 2,500-line component nobody dares
   touch.
+
+## Session lifecycle checks
+
+- Open two projects and start two agents in one folder. Switch layouts, reopen
+  the folder and reload the renderer. Check that each tab keeps its own running
+  process and output. Navigation must never close an unrelated session.
+- Change directory in one terminal. Keep its live directory separate from its
+  project root. Verify that broadcast input stays inside the selected project.
+- Switch accounts and restart an agent. Preserve the project, model and
+  reasoning settings. Internal restarts should leave the user's closed-tab
+  history unchanged. Keep credentials out of logs and isolated per identity.
+- Show thread events only for the linked provider session. Leave unmeasured
+  context usage unknown. Pause background polling when the view is hidden.
