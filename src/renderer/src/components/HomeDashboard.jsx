@@ -36,7 +36,7 @@ function useLiveClock() {
 // above every section before (impeccable flags that repeated kicker as an AI
 // tell) — a confident sentence-case heading with a small accent icon chip reads
 // as designed, and as one consistent voice down the page.
-function SectionLabel({ icon, children, accent }) {
+function SectionLabel({ icon, children }) {
   return (
     <div className="flex items-center" style={{ gap: 10, marginBottom: 16 }}>
       {icon && (

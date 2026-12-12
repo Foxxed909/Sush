@@ -103,8 +103,3 @@ export function getTheme(id) {
   }
   return themes[resolveThemeId(id)]
 }
-
-// All four presets are first-class in the in-shell switcher now.
-export const presetThemeIds = ['glassdark', 'glassdarkpro', 'royal', 'pinkther']
-
-export const defaultTheme = glassdark

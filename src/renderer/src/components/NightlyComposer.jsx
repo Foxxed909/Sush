@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import ProviderLogo from './ProviderLogo'
 import Icon from './Icons'
 import { agentById } from '../lib/agents'
@@ -31,10 +31,10 @@ export default function NightlyComposer({ activeTab, providerMeta, accent, disab
   const [drafts, setDrafts] = useState({})
   const draftKey = activeTab?.id || 'none'
   const value = drafts[draftKey] || ''
-  const setValue = next => setDrafts(previous => ({
+  const setValue = useCallback(next => setDrafts(previous => ({
     ...previous,
     [draftKey]: typeof next === 'function' ? next(previous[draftKey] || '') : next
-  }))
+  })), [draftKey])
   const ref = useRef(null)
   const agent = agentById(activeTab?.agentId) || agentById('shell')
 
@@ -65,7 +65,7 @@ export default function NightlyComposer({ activeTab, providerMeta, accent, disab
     }
     window.addEventListener('sush:composer-fill', onFill)
     return () => window.removeEventListener('sush:composer-fill', onFill)
-  }, [draftKey])
+  }, [setValue])
 
   const submit = () => {
     const text = value.trim()

@@ -29,7 +29,7 @@ function loadCollapsedProjects() {
   }
 }
 
-function RenameField({ initial, state, pulse, onCommit, onCancel }) {
+function RenameField({ initial, state, onCommit, onCancel }) {
   const [value, setValue] = useState(initial)
   const ref = useRef(null)
   useEffect(() => { ref.current?.focus(); ref.current?.select() }, [])

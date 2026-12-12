@@ -68,6 +68,7 @@ function probeStreamJson({ env, timeoutMsg, onLine, onClose }) {
       return resolve({ ok: false, error: e.message })
     }
     const timer = setTimeout(() => done({ ok: false, error: timeoutMsg }), 60000)
+    child.stdout.setEncoding('utf8')
     child.stdout.on('data', d => {
       if (generation !== identityGeneration) return
       // Consume complete lines, keep the partial tail — splitting the whole
@@ -245,6 +246,8 @@ export function startClaudePanelRun({ panelId, prompt, cwd, sessionId, permissio
     for (const ev of Array.isArray(mapped) ? mapped : [mapped]) emit(panelId, ev)
   }
 
+  child.stdout.setEncoding('utf8')
+
   child.stdout.on('data', (d) => {
     if (run.generation !== identityGeneration) return
     run.buf += d
@@ -253,6 +256,7 @@ export function startClaudePanelRun({ panelId, prompt, cwd, sessionId, permissio
     lines.forEach(handleLine)
   })
   let stderr = ''
+  child.stderr.setEncoding('utf8')
   child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000) })
   child.on('error', (e) => {
     runs.delete(panelId)

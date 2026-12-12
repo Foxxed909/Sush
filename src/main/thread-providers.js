@@ -17,7 +17,6 @@ import { basename, dirname, join, resolve } from 'path'
 // there only when the user opts in, and the hook is inert outside Sush tabs
 // (no SUSH_THREAD_EVENT_PATH → it just drains stdin).
 
-export const THREAD_PROVIDERS = ['claude', 'codex', 'gemini']
 export const CODEX_THREAD_MIN_VERSION = '0.159.0'
 
 const CODEX_HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'Stop']

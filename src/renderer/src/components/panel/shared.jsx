@@ -49,7 +49,7 @@ export function PanelEmpty({ icon, accent, children, hint }) {
   )
 }
 
-export function TabHeader({ accent, icon, title, sub, onRefresh, right }) {
+export function TabHeader({ icon, title, sub, onRefresh, right }) {
   return (
     <div className="flex items-center" style={{ gap: 11, padding: '12px 14px', borderBottom: '1px solid var(--border-1)' }}>
       <Icon name={icon} size={15} color="var(--text-3)" strokeWidth={2} />

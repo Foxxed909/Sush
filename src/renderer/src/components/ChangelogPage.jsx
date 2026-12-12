@@ -13,7 +13,7 @@ const GROUPS = [
   { key: 'fixed', label: 'Fixed', icon: 'check', color: '#ffcb6b' }
 ]
 
-function ChangeGroup({ group, items, accent }) {
+function ChangeGroup({ group, items }) {
   if (!items?.length) return null
   return (
     <div style={{ marginBottom: 16 }}>

@@ -11,7 +11,7 @@ async function explainCommand(cmd) {
   return cliComplete(prompt)
 }
 
-function HistoryTab({ accent, history, onRun, settings = {} }) {
+function HistoryTab({ accent, history, onRun }) {
   const [search, setSearch] = useState('')
   const [explanations, setExplanations] = useState({})
   const [explaining, setExplaining] = useState(new Set())
