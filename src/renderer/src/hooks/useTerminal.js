@@ -31,6 +31,7 @@ export function useTerminal({
   transparentBg = false,
   powerSaver = false,
   lockedTabIds,
+  attachOnly = false,
   onAutoCopy,
   onCommand,
   onSessionState,
@@ -330,7 +331,8 @@ export function useTerminal({
         shellId: spawnProfileRef.current.shell,
         profileId: spawnProfileRef.current.id,
         restoreKey,
-        persistScrollback
+        persistScrollback,
+        attachOnly
       })
         .then((state) => {
           resizePty()

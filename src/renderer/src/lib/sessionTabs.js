@@ -29,6 +29,7 @@ export function savedTab(tab) {
     tag: tab.tag,
     groupId: tab.groupId,
     groupLabel: tab.groupLabel,
+    sideOf: tab.sideOf || null,
     startedAt: tab.startedAt,
     lastActiveAt: tab.lastActiveAt
   }

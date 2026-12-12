@@ -78,7 +78,10 @@ contextBridge.exposeInMainWorld('sush', {
     ipcRenderer.on('sush:power-changed', listener)
     return () => ipcRenderer.removeListener('sush:power-changed', listener)
   },
+  popoutThread: (payload) => ipcRenderer.invoke('sush:popout-thread', payload),
+  machineHealth: () => ipcRenderer.invoke('sush:machine-health'),
   keepAwake: (on) => ipcRenderer.invoke('sush:keep-awake', !!on),
+  setLocked: (locked) => ipcRenderer.invoke('sush:set-locked', locked === true),
   setUiScale: (factor) => { const f = Number(factor); if (f >= 0.75 && f <= 1.5) webFrame.setZoomFactor(f) },
   getScrollback: (payload) => ipcRenderer.invoke('sush:get-scrollback', payload),
   huntSearch: (payload) => ipcRenderer.invoke('sush:hunt-search', payload),
