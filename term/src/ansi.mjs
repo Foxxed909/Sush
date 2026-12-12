@@ -21,13 +21,7 @@ export function fg(hex) {
   const rgb = hexRgb(hex)
   return TRUECOLOR ? `${ESC}38;2;${rgb.join(';')}m` : `${ESC}38;5;${to256(rgb)}m`
 }
-export function bg(hex) {
-  if (!COLOR) return ''
-  const rgb = hexRgb(hex)
-  return TRUECOLOR ? `${ESC}48;2;${rgb.join(';')}m` : `${ESC}48;5;${to256(rgb)}m`
-}
 export const bold = s => (COLOR ? `${ESC}1m${s}${ESC}22m` : s)
-export const dim = s => (COLOR ? `${ESC}2m${s}${ESC}22m` : s)
 export const paint = (hex, s) => (COLOR ? `${fg(hex)}${s}${ESC}39m` : s)
 
 // Visible width: strip escape sequences; count wide CJK/emoji as 2.
