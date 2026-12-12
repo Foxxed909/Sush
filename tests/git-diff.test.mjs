@@ -16,8 +16,8 @@ describe('git diff path safety', () => {
   })
 
   it('always separates the path with --', () => {
-    expect(diffArgs({ path: 'a.js' })).toEqual(['diff', '--no-color', '--', 'a.js'])
-    expect(diffArgs({ path: 'a.js', staged: true })).toEqual(['diff', '--cached', '--no-color', '--', 'a.js'])
+    expect(diffArgs({ path: 'a.js' })).toEqual(['--literal-pathspecs', 'diff', '--no-color', '--', 'a.js'])
+    expect(diffArgs({ path: 'a.js', staged: true })).toEqual(['--literal-pathspecs', 'diff', '--cached', '--no-color', '--', 'a.js'])
     expect(diffArgs({ path: 'new.js', untracked: true, nullDevice: 'NUL' })).toEqual(['diff', '--no-index', '--no-color', '--', 'NUL', 'new.js'])
     expect(diffArgs({ path: '../x' })).toBeNull()
   })

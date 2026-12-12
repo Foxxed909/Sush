@@ -21,7 +21,7 @@ export function diffArgs({ path, staged = false, untracked = false, nullDevice =
   const rel = safeRelativePath(path)
   if (!rel) return null
   if (untracked) return ['diff', '--no-index', '--no-color', '--', nullDevice, rel]
-  return ['diff', ...(staged ? ['--cached'] : []), '--no-color', '--', rel]
+  return ['--literal-pathspecs', 'diff', ...(staged ? ['--cached'] : []), '--no-color', '--', rel]
 }
 
 export function clipDiff(text, max = MAX_DIFF_CHARS) {

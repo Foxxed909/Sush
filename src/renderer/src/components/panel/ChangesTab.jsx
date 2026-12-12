@@ -28,7 +28,7 @@ function DiffView({ text }) {
   )
 }
 
-function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
+function ChangesTab({ accent, cwd, onOpenFile }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [commitMsg, setCommitMsg] = useState('')
@@ -49,6 +49,14 @@ function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
   activeCwdRef.current = cwd || null
 
   const load = useCallback(async () => {
+    // Both previews describe the previous index and working tree.
+    ++fileDiffRequestRef.current
+    ++diffRequestRef.current
+    setFileDiff(null)
+    setDiff(null)
+    setDiffLoading(false)
+    suggestRequestRef.current += 1
+    setSuggesting(false)
     const requestId = ++loadRequestRef.current
     const targetCwd = cwd || null
     if (loadedCwdRef.current !== targetCwd) loadedCwdRef.current = null
@@ -73,23 +81,18 @@ function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
   }, [cwd])
 
   useEffect(() => {
-    diffRequestRef.current += 1
     commitRequestRef.current += 1
-    suggestRequestRef.current += 1
-    setDiff(null)
-    setDiffLoading(false)
     setCommitMsg('')
     setCommitResult(null)
     setCommitting(false)
-    setSuggesting(false)
     load()
   }, [load])
 
   const toggleFileDiff = async (file, staged) => {
     const key = `${staged ? 's' : 'u'}:${file.path}`
+    const requestId = ++fileDiffRequestRef.current
     if (fileDiff?.key === key) { setFileDiff(null); return }
     const targetCwd = data?.dir || cwd
-    const requestId = ++fileDiffRequestRef.current
     setFileDiff({ key, path: file.path, text: '', loading: true })
     const res = await window.sush?.gitDiffFile?.({ cwd: targetCwd, path: file.path, staged, untracked: file.status === '??' }).catch(() => null)
     if (requestId !== fileDiffRequestRef.current) return
@@ -143,32 +146,31 @@ function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
     }
   }
 
-  const setFileStaged = async (f, shouldStage) => {
+  const setFileStaged = async (file, shouldStage) => {
     const targetCwd = loadedCwdRef.current
     if (!targetCwd || targetCwd !== cwd) return
+    const requestId = loadRequestRef.current
+    setLoading(true)
+    const update = shouldStage ? window.sush.gitStage : window.sush.gitUnstage
+    setCommitResult(null)
+    let result
     try {
-      if (shouldStage) await window.sush?.gitStage?.({ cwd: targetCwd, file: f.path })
-      else await window.sush?.gitUnstage?.({ cwd: targetCwd, file: f.path })
-    } finally {
-      if (activeCwdRef.current === targetCwd && loadedCwdRef.current === targetCwd) load()
+      result = await update({ cwd: data.dir || targetCwd, file })
+    } catch (e) {
+      result = { ok: false, error: e.message }
     }
-  }
-
-  const stageAll = async () => {
-    const targetCwd = loadedCwdRef.current
-    if (!targetCwd || targetCwd !== cwd) return
-    try {
-      await window.sush?.gitStage?.({ cwd: targetCwd, file: '.' })
-    } finally {
-      if (activeCwdRef.current === targetCwd && loadedCwdRef.current === targetCwd) load()
-    }
+    if (activeCwdRef.current !== targetCwd || requestId !== loadRequestRef.current) return
+    if (!result?.ok) setCommitResult({ ok: false, error: result?.error || 'Could not update the Git index' })
+    load()
   }
 
   const commit = async () => {
-    if (!commitMsg.trim()) return
+    if (committing || !commitMsg.trim()) return
     const targetCwd = loadedCwdRef.current
     if (!targetCwd || targetCwd !== cwd) return
     const requestId = ++commitRequestRef.current
+    suggestRequestRef.current += 1
+    setSuggesting(false)
     setCommitting(true)
     setCommitResult(null)
     try {
@@ -191,12 +193,16 @@ function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
     const requestId = ++suggestRequestRef.current
     setSuggesting(true)
     try {
-      const files = data?.files || []
-      const text = await aiSuggestCommit(files, targetCwd)
+      const files = (data?.files || []).filter(isGitFileStaged)
+      const text = await aiSuggestCommit(files, data.dir || targetCwd)
       if (requestId !== suggestRequestRef.current || activeCwdRef.current !== targetCwd || loadedCwdRef.current !== targetCwd) return
-      setCommitMsg(text || 'Could not suggest (is the Claude/Codex CLI installed and signed in?)')
-    } catch {}
-    finally {
+      if (text) setCommitMsg(text)
+      else setCommitResult({ ok: false, error: 'Could not suggest a commit message. Check your CLI login.' })
+    } catch (e) {
+      if (requestId === suggestRequestRef.current && activeCwdRef.current === targetCwd) {
+        setCommitResult({ ok: false, error: e.message || 'Could not suggest a commit message' })
+      }
+    } finally {
       if (requestId === suggestRequestRef.current && activeCwdRef.current === targetCwd) setSuggesting(false)
     }
   }
@@ -248,7 +254,7 @@ function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
                   <span style={{ width: 16, textAlign: 'center', fontSize: 10.5, fontWeight: 900, color: meta.c, flexShrink: 0 }}>{meta.t}</span>
                   <button onClick={() => onOpenFile(joinPath(data.dir || cwd, f.path))} title={f.path} style={{ flex: 1, textAlign: 'left', background: 'none', border: 'none', color: 'var(--text-2)', cursor: 'pointer', fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: 0, fontWeight: 700 }}>{f.path}</button>
                   <button onClick={() => toggleFileDiff(f, true)} title="View diff" aria-label={`View diff of ${f.path}`} aria-expanded={fileDiff?.key === `s:${f.path}`} className="changes-diff-btn"><Icon name="code" size={12} /></button>
-                  <button onClick={() => setFileStaged(f, false)} title="Unstage" style={{ fontSize: 10, color: 'var(--text-4)', background: 'none', border: 'none', cursor: 'pointer', padding: '0 2px', flexShrink: 0 }}>−</button>
+                  <button onClick={() => setFileStaged(f.path, false)} title="Unstage" style={{ fontSize: 10, color: 'var(--text-4)', background: 'none', border: 'none', cursor: 'pointer', padding: '0 2px', flexShrink: 0 }}>−</button>
                 </div>
                 {fileDiff?.key === `s:${f.path}` && renderFileDiff()}
                 </React.Fragment>
@@ -260,7 +266,7 @@ function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
           <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 6px 2px' }}>
               <span style={{ fontSize: 9.5, fontWeight: 800, color: '#ffcb6b', textTransform: 'uppercase', letterSpacing: 0.7, flex: 1 }}>Unstaged ({unstagedFiles.length})</span>
-              <button onClick={stageAll} style={{ fontSize: 9.5, color: accent, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 800 }}>Stage all</button>
+              <button onClick={() => setFileStaged('.', true)} style={{ fontSize: 9.5, color: accent, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 800 }}>Stage all</button>
             </div>
             {unstagedFiles.map(f => {
               const meta = statusMeta(f.status)
@@ -270,7 +276,7 @@ function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
                   <span style={{ width: 16, textAlign: 'center', fontSize: 10.5, fontWeight: 900, color: meta.c, flexShrink: 0 }}>{meta.t}</span>
                   <button onClick={() => onOpenFile(joinPath(data.dir || cwd, f.path))} title={f.path} style={{ flex: 1, textAlign: 'left', background: 'none', border: 'none', color: 'var(--text-3)', cursor: 'pointer', fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: 0 }}>{f.path}</button>
                   <button onClick={() => toggleFileDiff(f, false)} title="View diff" aria-label={`View diff of ${f.path}`} aria-expanded={fileDiff?.key === `u:${f.path}`} className="changes-diff-btn"><Icon name="code" size={12} /></button>
-                  <button onClick={() => setFileStaged(f, true)} title="Stage" style={{ fontSize: 10, color: accent, background: 'none', border: 'none', cursor: 'pointer', padding: '0 2px', flexShrink: 0, fontWeight: 800 }}>+</button>
+                  <button onClick={() => setFileStaged(f.path, true)} title="Stage" style={{ fontSize: 10, color: accent, background: 'none', border: 'none', cursor: 'pointer', padding: '0 2px', flexShrink: 0, fontWeight: 800 }}>+</button>
                 </div>
                 {fileDiff?.key === `u:${f.path}` && renderFileDiff()}
                 </React.Fragment>
@@ -292,7 +298,12 @@ function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
           <div style={{ display: 'flex', gap: 5 }}>
             <input
               value={commitMsg}
-              onChange={e => setCommitMsg(e.target.value)}
+              disabled={committing}
+              onChange={e => {
+                suggestRequestRef.current += 1
+                setSuggesting(false)
+                setCommitMsg(e.target.value)
+              }}
               onKeyDown={e => e.key === 'Enter' && !e.shiftKey && commit()}
               placeholder="Commit message..."
               spellCheck={false}
@@ -300,7 +311,7 @@ function ChangesTab({ accent, cwd, onOpenFile, settings = {} }) {
             />
             <button
               onClick={suggestMessage}
-              disabled={suggesting}
+              disabled={suggesting || committing || !stagedFiles.length}
               title="AI suggest"
               style={{ width: 28, height: 28, borderRadius: 7, border: `1px solid ${rgba(accent, 0.3)}`, background: rgba(accent, 0.08), color: suggesting ? 'var(--text-5)' : accent, cursor: suggesting ? 'default' : 'pointer', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}
             >
