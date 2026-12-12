@@ -38,6 +38,7 @@ const SECTIONS = [
       { keys: ['Ctrl', 'PgDn / PgUp'], label: 'Next / previous session' },
       { keys: ['Ctrl', 'Tab'], label: 'Quick switch (hold Ctrl, tap Tab)' },
       { keys: ['Ctrl', 'Shift', 'Tab'], label: 'Quick switch backwards' },
+      { keys: ['Ctrl', 'Enter'], label: 'Send, then go to the next thread that needs you' },
       { keys: ['Ctrl', 'Shift', 'D'], label: 'Duplicate active session' },
       { keys: ['Ctrl', 'Shift', 'G'], label: 'Toggle grid layout' },
       { keys: ['Ctrl', 'Shift', 'B'], label: 'Toggle broadcast mode' },

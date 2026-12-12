@@ -1,7 +1,7 @@
 import { findAgentProcess, processAlive } from './agent-process'
 import { createPtyLaunchGate } from './pty-launch-gate'
 import { createPtyOutputBatcher } from './pty-output-batcher'
-import { ipcMain, app, clipboard, Tray, Menu, nativeImage, powerMonitor } from 'electron'
+import { ipcMain, app, clipboard, Tray, Menu, nativeImage, powerMonitor, powerSaveBlocker } from 'electron'
 import { execFile, execFileSync, spawn } from 'child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, statSync, readdirSync } from 'fs'
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'path'
@@ -10,7 +10,7 @@ import { createOsc7Parser } from './osc7'
 
 const execFileAsync = promisify(execFile)
 import { spawnPty } from './shell/spawn'
-import si from 'systeminformation'
+import { loadSi } from './si'
 import { registry } from './shell/registry'
 import { clearTabTimer, loadSnippets, saveSnippets } from './commands/extras'
 import { parseInput } from './shell/parser'
@@ -1466,7 +1466,7 @@ export function registerIpcHandlers(win) {
     // found, later sends only check that the same process is still alive.
     if (processAlive(session.agentPid)) return true
     session.agentPid = null
-    processList ??= si.processes().finally(() => { processList = null })
+    processList ??= loadSi().then(si => si.processes()).finally(() => { processList = null })
     const { list } = await processList
     if (ptySessions.get(tabId) !== session) return false
     session.agentPid = findAgentProcess(session, list)
@@ -1872,6 +1872,7 @@ export function registerIpcHandlers(win) {
   // auto power-saver flips without waiting for the next poll tick.
   ipcMain.handle('sush:battery-status', async () => {
     try {
+      const si = await loadSi()
       const b = await si.battery()
       return {
         ok: true,
@@ -1891,6 +1892,17 @@ export function registerIpcHandlers(win) {
     powerMonitor.on('on-battery', pushPower)
     powerMonitor.on('on-ac', pushPower)
   } catch {}
+
+  // Keep the machine from sleeping while agents work. The display may still
+  // sleep; only system suspension is blocked.
+  let awakeId = null
+  ipcMain.handle('sush:keep-awake', (_event, on) => {
+    try {
+      if (on && awakeId == null) awakeId = powerSaveBlocker.start('prevent-app-suspension')
+      else if (!on && awakeId != null) { powerSaveBlocker.stop(awakeId); awakeId = null }
+    } catch {}
+    return awakeId != null
+  })
 
   // ── Usage snapshot (the Usage settings panel) ─────────────────────────────
   // Cheap, spawn-free aggregate the Usage panel polls on a timer: per-CLI
@@ -2128,6 +2140,7 @@ export function registerIpcHandlers(win) {
 
   ipcMain.handle('sush:get-system-stats', async () => {
     try {
+      const si = await loadSi()
       const [load, mem, graphics, netStats, wifi, processes] = await Promise.all([
         si.currentLoad(),
         si.mem(),
@@ -2197,6 +2210,7 @@ export function registerIpcHandlers(win) {
   // The full get-system-stats stays for the (on-demand, gated) Stats panel.
   ipcMain.handle('sush:get-system-stats-lite', async () => {
     try {
+      const si = await loadSi()
       const [load, mem] = await Promise.all([si.currentLoad(), si.mem()])
       return {
         cpu: { load: load.currentLoad ?? 0 },
@@ -2213,6 +2227,7 @@ export function registerIpcHandlers(win) {
   // ── Port Manager ─────────────────────────────────────────────────────────
   ipcMain.handle('sush:get-ports', async () => {
     try {
+      const si = await loadSi()
       const [connections, procs] = await Promise.all([
         si.networkConnections().catch(() => []),
         si.processes().catch(() => ({ list: [] }))

@@ -8,6 +8,7 @@ import { useThreadFeed } from '../hooks/useThreadFeed'
 import { latestContextTokens } from '../lib/threadTurns'
 import { useGitBranch } from '../hooks/useGitBranch'
 import { workspaceLabel } from '../lib/workspaces'
+import { CONTEXT_COMMANDS } from '../lib/nightlyModels'
 
 function compactTokens(value) {
   if (value == null || value === '') return '—'
@@ -21,7 +22,7 @@ function compactTokens(value) {
 // variant="t3": the Nightly shell's composer, after T3 Code's ChatComposer
 // (MIT, (c) 2026 T3 Tools Inc.) — one card, round send, and a branch toolbar
 // under it. The default variant is the Stable (Quiet Nights) composer.
-export default function NightlyComposer({ activeTab, providerMeta, accent, disabled = false, onSend, onRestoreUnsent, onOpenLauncher, onChangeSessionModel, hushSlotRef, variant = 'default', onOpenPane, onNewThread }) {
+export default function NightlyComposer({ activeTab, providerMeta, accent, disabled = false, onSend, onSendAndNext, onRestoreUnsent, onOpenLauncher, onChangeSessionModel, hushSlotRef, variant = 'default', onOpenPane, onNewThread }) {
   const t3 = variant === 't3'
   const branchRoot = t3 ? (activeTab?.sessionRootCwd || activeTab?.workspaceCwd || activeTab?.cwd || null) : null
   const branch = useGitBranch(branchRoot)
@@ -67,11 +68,17 @@ export default function NightlyComposer({ activeTab, providerMeta, accent, disab
     return () => window.removeEventListener('sush:composer-fill', onFill)
   }, [setValue])
 
-  const submit = () => {
-    const text = value.trim()
+  // Ctrl/Cmd+Enter sends, then moves to the next thread that needs you.
+  const submit = ({ andNext = false } = {}) => {
+    let text = value.trim()
     if (!text || disabled || !activeTab) return
+    // /clear and /new both start a fresh session in this thread, whichever
+    // spelling the CLI uses.
+    const clear = CONTEXT_COMMANDS[activeTab.agentId]?.clear
+    if (clear && (text === '/clear' || text === '/new')) text = clear
     onSend?.(text)
     setValue('')
+    if (andNext) onSendAndNext?.()
   }
 
   return (
@@ -93,7 +100,7 @@ export default function NightlyComposer({ activeTab, providerMeta, accent, disab
           onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
               e.preventDefault()
-              submit()
+              submit({ andNext: e.ctrlKey || e.metaKey })
             }
           }}
           aria-label="Message active session"
@@ -156,7 +163,7 @@ export default function NightlyComposer({ activeTab, providerMeta, accent, disab
           {t3 && <span className="nightly-composer-spacer" />}
           {/* Hush docks its mic here (portal) instead of floating over the rail. */}
           <span ref={hushSlotRef} className="nightly-hush-slot" />
-          <button type="button" className="nightly-send" onClick={submit} disabled={!value.trim() || disabled || !activeTab} title="Send">
+          <button type="button" className="nightly-send" onClick={() => submit()} disabled={!value.trim() || disabled || !activeTab} title="Send (Ctrl+Enter: send and go to the next thread that needs you)">
             <Icon name="arrowRight" size={14} />
           </button>
         </div>
