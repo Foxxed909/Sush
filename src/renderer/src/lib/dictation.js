@@ -93,11 +93,3 @@ export class DictationRecorder {
     this.stream = null
   }
 }
-
-// "12m left" / "45s left" from a seconds balance, for the dictation UI.
-export function formatCredits(remainingSec) {
-  const s = Math.max(0, Math.round(Number(remainingSec) || 0))
-  if (s >= 600) return `${Math.round(s / 60)}m left`
-  if (s >= 60) return `${Math.floor(s / 60)}m ${s % 60}s left`
-  return `${s}s left`
-}

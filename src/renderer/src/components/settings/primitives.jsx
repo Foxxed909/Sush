@@ -1,6 +1,5 @@
 import React from 'react'
 import Icon from '../Icons'
-import { rgba } from '../../lib/ui'
 
 // Shared building blocks for every settings section. These exist because the
 // old single-file Settings hand-copied the same toggle-button markup ~15
@@ -42,7 +41,7 @@ export function Hint({ children, warn }) {
 // Self-describing (id/icon/label as props) so the shell's nav and the body
 // can never disagree about a section.
 export const SECTION_DESCRIPTIONS = {
-  Plan: 'Your plan, unlock codes and settings backup.',
+  Profile: 'Release notes and your settings backup.',
   Accounts: 'CLI logins Sush can rotate between when one hits its limit.',
   'Usage & Guard': 'Track usage and stop agents before they hit a limit.',
   Finance: "What your agents' work is worth at API rates, against what your plans cost.",
@@ -55,7 +54,7 @@ export const SECTION_DESCRIPTIONS = {
 }
 
 export const SECTION_TITLES = {
-  Plan: 'Profile & plan', 'Usage & Guard': 'Usage & limits', 'Agents & Seducia': 'Agents',
+  Profile: 'Profile', 'Usage & Guard': 'Usage & limits', 'Agents & Seducia': 'Agents',
   'Voice & Dictation': 'Voice', Power: 'Performance', System: 'Advanced'
 }
 
@@ -130,19 +129,6 @@ export function Segment({ value, options, onChange, disabled = false }) {
           </button>
         )
       })}
-    </div>
-  )
-}
-
-// Tier-gate banner: what the feature is + which plan opens it. Gating is
-// gentle — it teaches, it doesn't fight.
-export function LockNote({ accent, children }) {
-  return (
-    <div className="flex items-center" style={{ gap: 11, borderRadius: 'var(--r-lg)', border: `1px solid ${rgba(accent, 0.25)}`, background: rgba(accent, 0.05), padding: '12px 14px' }}>
-      <span className="flex items-center justify-center" style={{ width: 30, height: 30, borderRadius: 8, background: rgba(accent, 0.12), color: accent, flexShrink: 0 }}>
-        <Icon name="lock" size={14} strokeWidth={2} />
-      </span>
-      <div style={{ fontSize: 11.5, color: 'var(--text-2)', lineHeight: 1.5 }}>{children}</div>
     </div>
   )
 }

@@ -96,10 +96,8 @@ export const LOGIN_COMMANDS = {
   grok: { command: 'grok login', label: 'Grok Build sign-in' }
 }
 
-// Hard ceiling on concurrent sessions — must be at least the largest tier's
-// gridCap (Enterprise sells 32 grid sessions; a 16 ceiling silently broke that
-// promise). The per-tier cap is enforced where sessions are created
-// (launchSessions consults the license); this is only the absolute bound.
+// Hard ceiling on concurrent sessions. Every session is unlocked, so this is the
+// only cap on the grid; launches and the grid both respect it.
 export const MAX_SESSIONS = 32
 
 export const agentById = (id) => allAgents().find(a => a.id === id) || null

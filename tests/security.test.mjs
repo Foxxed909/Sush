@@ -2,39 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { sign } from '../src/main/license-secret.mjs'
-import { resolveStoredLicense, verifySignedCode } from '../src/main/license-core.mjs'
 import { loadSushrc } from '../src/main/shell/sushrc.js'
 import { ScrollbackStore } from '../src/main/shell/scrollback.js'
-
-function codeFor(tier, nonce = 'ABCDEFGH', expiry = null) {
-  const signature = sign(tier, nonce, expiry)
-  return expiry
-    ? `SUSH-${tier.toUpperCase()}-${expiry}-${nonce}-${signature}`
-    : `SUSH-${tier.toUpperCase()}-${nonce}-${signature}`
-}
-
-describe('signed license resolution', () => {
-  it('does not trust a tier-only record', () => {
-    expect(resolveStoredLicense({ tier: 'max' })).toEqual({ tier: 'free' })
-  })
-
-  it('derives the tier from the code instead of a mismatched stored field', () => {
-    const plus = codeFor('plus')
-    expect(resolveStoredLicense({ tier: 'max', code: plus })).toMatchObject({ tier: 'plus', code: plus })
-  })
-
-  it('falls back only to a verified permanent previous code', () => {
-    const pro = codeFor('pro', 'BCDEFGHJ')
-    expect(resolveStoredLicense({ tier: 'max', code: 'broken', previousCode: pro })).toEqual({ tier: 'pro', code: pro })
-    expect(resolveStoredLicense({ tier: 'max', code: 'broken', previousCode: 'also-broken' })).toEqual({ tier: 'free' })
-  })
-
-  it('rejects impossible calendar dates instead of normalizing them', () => {
-    const invalid = codeFor('plus', 'CDEFGHJK', '20260231')
-    expect(verifySignedCode(invalid, Date.UTC(2026, 0, 1)).ok).toBe(false)
-  })
-})
 
 describe('project .sushrc trust', () => {
   it('ignores project aliases, env, and startup unless the host opts in', () => {

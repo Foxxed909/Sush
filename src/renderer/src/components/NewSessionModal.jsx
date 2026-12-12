@@ -5,7 +5,6 @@ import PathField from './PathField'
 import { rgba, accentVars } from '../lib/ui'
 import { allAgents, MAX_SESSIONS } from '../lib/agents'
 import { useCliAvailability } from '../hooks/useCliAvailability'
-import { useEntitlements } from '../hooks/useEntitlements'
 import { loadCrews, saveCrew, deleteCrew, parseRepoCrew } from '../lib/crews'
 import NightlyModelLaunchSettings from './NightlyModelLaunchSettings'
 import { setProviderCapabilities } from '../lib/nightlyModels'
@@ -49,8 +48,6 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
   const [capabilities, setCapabilities] = useState({})
   const [capChecking, setCapChecking] = useState(false)
   const [capError, setCapError] = useState('')
-  const ent = useEntitlements()
-  const developerWorkflows = ent.can('developerWorkflows')
 
   const loadCapabilities = async (refresh = false) => {
     setCapChecking(true)
@@ -108,11 +105,6 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
       return changed ? next : prev
     })
   }, [avail, capabilities])
-
-  // Never carry an entitlement-only setting into a lower-tier launch.
-  useEffect(() => {
-    if (!developerWorkflows) setWorktrees(false)
-  }, [developerWorkflows])
 
   // Repo crew preset: when the chosen directory ships a .sush/crew.json, offer
   // it as a first-class chip. Forward slashes are fine on Windows too — main
@@ -213,7 +205,7 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
     const agents = AGENT_LIST
       .filter(a => !unavailable(a.id) && (counts[a.id] || 0) > 0)
       .map(a => ({ ...a, count: counts[a.id], model: String(models[a.id] || '').trim() || null, effort: String(efforts[a.id] || '').trim() || null }))
-    onLaunch({ cwd: cwd.trim(), agents, groupLabel: sessionName.trim() || undefined, prompt: brief.trim() || undefined, worktrees: developerWorkflows && worktrees })
+    onLaunch({ cwd: cwd.trim(), agents, groupLabel: sessionName.trim() || undefined, prompt: brief.trim() || undefined, worktrees })
   }
 
   useEffect(() => {
@@ -339,17 +331,13 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
             {repoCrew && (
               <button
                 onClick={() => {
-                  if (!developerWorkflows) return
                   setCounts({ ...repoCrew.counts })
                   setModels({ ...(repoCrew.models || {}) })
                   setEfforts({ ...(repoCrew.efforts || {}) })
                   if (repoCrew.brief) setBrief(repoCrew.brief)
                   if (repoCrew.name) setSessionName(repoCrew.name)
                 }}
-                disabled={!developerWorkflows}
-                title={developerWorkflows
-                  ? `This repo ships its own crew (.sush/crew.json)${repoCrew.brief ? ` — “${repoCrew.brief.slice(0, 80)}”` : ''}`
-                  : 'Repo crews are available on Dev, Max, and Enterprise.'}
+                title={`This repo ships its own crew (.sush/crew.json)${repoCrew.brief ? ` — “${repoCrew.brief.slice(0, 80)}”` : ''}`}
                 className="sush-mini-btn"
                 style={{
                   ...miniBtn(accent),
@@ -359,12 +347,11 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
                   color: accent,
                   background: rgba(accent, 0.1),
                   border: `1px solid ${rgba(accent, 0.45)}`,
-                  opacity: developerWorkflows ? 1 : 0.52,
-                  cursor: developerWorkflows ? 'pointer' : 'not-allowed'
+                  cursor: 'pointer'
                 }}
               >
-                <Icon name={developerWorkflows ? 'rocket' : 'lock'} size={12} strokeWidth={2.3} color={accent} />
-                {developerWorkflows ? `Repo crew: ${repoCrew.name}` : 'Repo crew · Dev'}
+                <Icon name="rocket" size={12} strokeWidth={2.3} color={accent} />
+                {`Repo crew: ${repoCrew.name}`}
               </button>
             )}
             {PRESETS.map(preset => {
@@ -473,9 +460,7 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
                     )}
                   </span>
                   {locked ? (
-                    // "Not installed", not "LOCKED" — the lock vocabulary is
-                    // reserved for tier-gated features (DESIGN.md); a missing
-                    // CLI read as a paid add-on.
+                    // A missing CLI reads as "Not installed", never as a lock.
                     <span style={{ fontSize: 9, fontWeight: 900, letterSpacing: 0.8, color: 'var(--text-3)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 999, padding: '3px 8px', whiteSpace: 'nowrap' }}>
                       NOT INSTALLED
                     </span>
@@ -549,18 +534,16 @@ export default function NewSessionModal({ accent, activeCwd, recentSessions = []
               cwd), so it's safe to leave on. */}
           <div style={{ marginTop: 20 }}>
             <button
-              onClick={() => { if (developerWorkflows) setWorktrees(v => !v) }}
-              disabled={!developerWorkflows}
-              title={developerWorkflows ? undefined : 'Isolated worktrees are available on Dev, Max, and Enterprise.'}
+              onClick={() => setWorktrees(v => !v)}
               className="flex items-center"
-              style={{ gap: 10, width: '100%', textAlign: 'left', padding: '11px 13px', borderRadius: 10, cursor: developerWorkflows ? 'pointer' : 'not-allowed', opacity: developerWorkflows ? 1 : 0.58, background: worktrees ? rgba(accent, 0.08) : '#0f1318', border: `1px solid ${worktrees ? rgba(accent, 0.45) : '#1b2127'}` }}
+              style={{ gap: 10, width: '100%', textAlign: 'left', padding: '11px 13px', borderRadius: 10, cursor: 'pointer', background: worktrees ? rgba(accent, 0.08) : '#0f1318', border: `1px solid ${worktrees ? rgba(accent, 0.45) : '#1b2127'}` }}
             >
               <span className="flex items-center justify-center" style={{ width: 30, height: 30, borderRadius: 8, flexShrink: 0, background: rgba(accent, worktrees ? 0.16 : 0.08), border: `1px solid ${rgba(accent, worktrees ? 0.45 : 0.2)}`, color: worktrees ? accent : 'var(--text-3)' }}>
                 <Icon name={worktrees ? 'check' : 'grid'} size={15} strokeWidth={2.3} />
               </span>
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: 12.5, fontWeight: 800, color: worktrees ? accent : 'var(--text-2)' }}>{developerWorkflows ? 'Isolate each session in its own git worktree' : 'Isolated git worktrees · Dev'}</span>
-                <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-3)', marginTop: 2 }}>{developerWorkflows ? <>Each agent gets a private checkout on a <code style={{ fontFamily: 'monospace' }}>sush/…</code> branch so parallel agents never trample each other. Ignored if the directory isn’t a git repo.</> : 'Available on Dev, Max, and Enterprise. Give every agent a private checkout when parallel work would collide.'}</span>
+                <span style={{ display: 'block', fontSize: 12.5, fontWeight: 800, color: worktrees ? accent : 'var(--text-2)' }}>Isolate each session in its own git worktree</span>
+                <span style={{ display: 'block', fontSize: 10.5, color: 'var(--text-3)', marginTop: 2 }}><>Each agent gets a private checkout on a <code style={{ fontFamily: 'monospace' }}>sush/…</code> branch so parallel agents never trample each other. Ignored if the directory isn’t a git repo.</></span>
               </span>
             </button>
           </div>

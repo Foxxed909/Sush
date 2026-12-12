@@ -15,7 +15,6 @@ export default function UserManager({ users, currentUser, accent, onClose, onCha
   const [error, setError] = useState('')
   const [confirmReset, setConfirmReset] = useState(false)
   const [resetPhrase, setResetPhrase] = useState('')
-  const [keepLicense, setKeepLicense] = useState(false)
   const [resetBusy, setResetBusy] = useState(false)
 
   const startEdit = (user) => {
@@ -49,7 +48,7 @@ export default function UserManager({ users, currentUser, accent, onClose, onCha
     if (resetPhrase !== 'RESET SUSH' || resetBusy) return
     setError('')
     setResetBusy(true)
-    const res = await onFactoryReset?.({ confirmation: resetPhrase, keepLicense })
+    const res = await onFactoryReset?.({ confirmation: resetPhrase })
     if (!res?.ok) {
       setResetBusy(false)
       setError(res?.error || 'Factory reset failed')
@@ -105,12 +104,8 @@ export default function UserManager({ users, currentUser, accent, onClose, onCha
           <div style={{ padding: '6px 2px' }}>
             <div style={{ color: 'var(--text-1)', fontWeight: 900, fontSize: 15, marginBottom: 8 }}>Start Sush completely fresh?</div>
             <div style={{ color: 'var(--text-3)', fontSize: 12.5, lineHeight: 1.65, marginBottom: 14 }}>
-              This erases {users.length} identit{users.length === 1 ? 'y' : 'ies'}, their CLI logins and provider tokens, terminal profiles, settings, saved sessions, scrollback, voice configuration, and Quiet Credits. Sush then restarts at onboarding. Project files and <code>.sushrc</code> stay untouched.
+              This erases {users.length} identit{users.length === 1 ? 'y' : 'ies'}, their CLI logins and provider tokens, terminal profiles, settings, saved sessions, scrollback, and voice configuration. Sush then restarts at onboarding. Project files and <code>.sushrc</code> stay untouched.
             </div>
-            <label className="flex items-center" style={{ gap: 8, color: 'var(--text-2)', fontSize: 12.5, marginBottom: 14, cursor: 'pointer' }}>
-              <input type="checkbox" checked={keepLicense} onChange={e => setKeepLicense(e.target.checked)} />
-              Keep the current offline plan code
-            </label>
             <div style={{ color: 'var(--text-3)', fontSize: 11.5, marginBottom: 7 }}>Type <b style={{ color: 'var(--text-1)' }}>RESET SUSH</b> to confirm.</div>
             <input
               autoFocus

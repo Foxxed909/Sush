@@ -20,7 +20,6 @@ import { loadCrews, crewToAgents } from './lib/crews'
 import { runningTargets as seduciaTargets } from './lib/seducia'
 import { accentVars, glassVars, rgba } from './lib/ui'
 import { useAgentActivity } from './hooks/useAgentActivity'
-import { useEntitlements } from './hooks/useEntitlements'
 import { useBattery } from './hooks/useBattery'
 import { useOnline } from './hooks/useOnline'
 import { STATES, stripAnsi } from './lib/agentActivity'
@@ -84,8 +83,8 @@ const surfaceLoaders = {
   SushrcEditor: () => import('./components/SushrcEditor'),
   UserManager: () => import('./components/UserManager'),
   ProfileViewer: () => import('./components/ProfileViewer'),
-  PlansPage: () => import('./components/PlansPage'),
   ChangelogPage: () => import('./components/ChangelogPage'),
+  FinancePage: () => import('./components/FinancePage'),
   NightlyOverview: () => import('./components/NightlyOverview'),
   SushOffice: () => import('./components/office/SushOffice'),
   Seducia: () => import('./components/Seducia'),
@@ -100,8 +99,8 @@ const HuntOverlay = lazySurface(surfaceLoaders.HuntOverlay)
 const SushrcEditor = lazySurface(surfaceLoaders.SushrcEditor)
 const UserManager = lazySurface(surfaceLoaders.UserManager)
 const ProfileViewer = lazySurface(surfaceLoaders.ProfileViewer)
-const PlansPage = lazySurface(surfaceLoaders.PlansPage)
 const ChangelogPage = lazySurface(surfaceLoaders.ChangelogPage)
+const FinancePage = lazySurface(surfaceLoaders.FinancePage)
 const NightlyOverview = lazySurface(surfaceLoaders.NightlyOverview)
 const SushOffice = lazySurface(surfaceLoaders.SushOffice)
 const SeduciaChat = lazySurface(surfaceLoaders.Seducia)
@@ -360,7 +359,6 @@ export default function App() {
   const [seduciaOpen, setSeduciaOpen] = useState(false)
   const [rightTab, setRightTab] = useState(() => localStorage.getItem('sush-right-tab') || 'agent')
   const [settings, setSettings] = useState(loadSettings)
-  const entitlements = useEntitlements()
   const online = useOnline()
   // Performance ladder (lib/power): full < reduced < saver < eco, each rung
   // including the ones below. Legacy boolean settings map through perfModeOf,
@@ -388,18 +386,18 @@ export default function App() {
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showUserManager, setShowUserManager] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
-  const [showPlans, setShowPlans] = useState(false)   // standalone pricing page
   const [showChangelog, setShowChangelog] = useState(false)
+  const [showFinance, setShowFinance] = useState(false)   // Sush Finance dashboard
 
-  // Any surface can open the Plans / Changelog pages (Settings, palette, hints).
+  // Any surface can open the Changelog / Finance pages (Settings, palette, hints).
   useEffect(() => {
-    const openPlans = () => setShowPlans(true)
     const openChangelog = () => setShowChangelog(true)
-    window.addEventListener('sush:open-plans', openPlans)
+    const openFinance = () => setShowFinance(true)
     window.addEventListener('sush:open-changelog', openChangelog)
+    window.addEventListener('sush:open-finance', openFinance)
     return () => {
-      window.removeEventListener('sush:open-plans', openPlans)
       window.removeEventListener('sush:open-changelog', openChangelog)
+      window.removeEventListener('sush:open-finance', openFinance)
     }
   }, [])
 
@@ -457,7 +455,7 @@ export default function App() {
   const [sleeping, setSleeping] = useState(false)
   const blockingShortcutSurface = Boolean(
     showProfiles || showSettings || showLauncher || showPalette || showShortcuts ||
-    showUserManager || showProfile || showPlans || showChangelog ||
+    showUserManager || showProfile || showChangelog || showFinance ||
     showHunt || handoffSource || showSushrc || splash || sleeping
   )
   // Lazy boot: restored tabs are rail entries only until first viewed — their
@@ -1337,12 +1335,8 @@ export default function App() {
       .filter(Boolean)
     if (!normalized.length) return
     // Cap the swarm — an AI-misread count must not spawn an unbounded grid.
-    // The working cap is the plan's grid size (Free 4 → Max 25), bounded by
-    // the absolute MAX_SESSIONS ceiling — so the session count a tier sells
-    // is the session count a launch can actually reach, no more.
-    const tierCap = Math.min(MAX_SESSIONS, entitlements.limit('gridCap') || 4)
     const liveCount = tabsRef.current.filter(t => t.status !== 'exited').length
-    const room = Math.max(0, tierCap - liveCount)
+    const room = Math.max(0, MAX_SESSIONS - liveCount)
     let budget = room
     agents = normalized
       .map(a => {
@@ -1421,7 +1415,7 @@ export default function App() {
 
     setShowLauncher(false)
     // Seducia stays open so you can keep orchestrating after a launch.
-  }, [openTab, profiles, entitlements.limit, prompts])
+  }, [openTab, profiles, prompts])
 
   // Settings "Add account" / "Sign in" hands off here: open a session running
   // the CLI's own login so its browser OAuth (Google where supported) starts.
@@ -1827,12 +1821,11 @@ export default function App() {
 
   // ── Usage Guard (Pro+) ─────────────────────────────────────────────────────
   // Threshold + mode come from Settings; the watching/tripping lives in
-  // useUsageGuard. Auto-handoff falls back to warn below Ultra.
-  const guardMode = (settings.usageGuardMode === 'handoff' && !entitlements.can('autoHandoff'))
-    ? 'warn' : (settings.usageGuardMode || 'warn')
+  // useUsageGuard.
+  const guardMode = settings.usageGuardMode || 'warn'
   const guardPct = settings.usageGuardPct ?? 80
   const guard = useUsageGuard({
-    enabled: entitlements.can('usageGuard') && settings.usageGuardEnabled === true,
+    enabled: settings.usageGuardEnabled === true,
     thresholdPct: guardPct,
     mode: guardMode,
     tabsRef,
@@ -2029,7 +2022,7 @@ export default function App() {
     if (action === 'new-session') setShowLauncher(true)
     else if (action === 'open-seducia') { setSeduciaOpen(true) }
     else if (action === 'settings') { setSettingsPage(null); setShowSettings(true) }
-    else if (action === 'finance') { setSettingsPage('Finance'); setShowSettings(true) }
+    else if (action === 'finance') setShowFinance(true)
     else if (action === 'toggle-panel') setRightOpen(prev => !prev)
     else if (action === 'pane-right') { setPaneDock('right'); setRightOpen(true) }
     else if (action === 'pane-bottom') { setPaneDock('bottom'); setRightOpen(true) }
@@ -2050,7 +2043,6 @@ export default function App() {
       const active = tabsRef.current.find(t => t.id === activeIdRef.current)
       buildWorkspaceDigest(active?.groupId ?? null)
     }
-    else if (action === 'plans') setShowPlans(true)
     else if (action === 'changelog') setShowChangelog(true)
     else if (action === 'lock') identity.lock()
     else if (action === 'switch-user') identity.signOut()
@@ -2103,7 +2095,6 @@ export default function App() {
       { id: 'act-split', label: 'Toggle Split View', description: 'Two sessions from this project, side by side (Ctrl+\\)', icon: 'grid', action: 'split' },
       { id: 'act-pane-right', label: 'Dock Workspace Pane Right', description: 'Show the active tool pane beside the terminal', icon: 'panel', action: 'pane-right' },
       { id: 'act-pane-bottom', label: 'Stack Workspace Pane Bottom', description: 'Show the active tool pane below the terminal', icon: 'layout', action: 'pane-bottom' },
-      { id: 'act-plans', label: 'Plans & Upgrade', description: 'Compare tiers, redeem an unlock code', icon: 'star', action: 'plans' },
       { id: 'act-changelog', label: 'What’s New', description: 'Recent changes and release notes', icon: 'sparkles', action: 'changelog' },
       { id: 'act-lock', label: 'Lock Sush', description: 'Lock the app — sessions keep running', icon: 'lock', action: 'lock' },
       { id: 'act-switch-user', label: 'Switch User / Sign Out', description: 'Closes your sessions and opens the user picker', icon: 'users', action: 'switch-user' },
@@ -2453,8 +2444,7 @@ export default function App() {
               (() => {
                 // Grid auto-sizes to the session count: a near-square layout
                 // (2 sessions → 1×2, 3-4 → 2×2, 5-9 → 3×3, and so on). The live
-                // tile count is capped by the plan tier's gridCap (Free 4 /
-                // Plus 9 / Pro 12 / Ultra 20 / Max 25 / Enterprise 32) — also the lazy-boot CPU
+                // tile count is capped at MAX_SESSIONS — also the lazy-boot CPU
                 // guard, honest about it via the "showing X of N" note below —
                 // so a weak machine isn't asked to paint a wall of WebGL
                 // terminals at once.
@@ -2464,7 +2454,7 @@ export default function App() {
                 const splitPartner = !gridMode && !zenMode && splitId && splitId !== activeId
                   ? activeWorkspaceTabs.find(t => t.id === splitId) : null
                 const layoutGridMode = (gridMode || !!splitPartner) && !zenMode
-                const GRID_CAP = entitlements.limit('gridCap') || 4
+                const GRID_CAP = MAX_SESSIONS
                 const gridTabs = gridMode && !zenMode
                   ? activeWorkspaceTabs.slice(0, GRID_CAP)
                   : splitPartner
@@ -2911,12 +2901,12 @@ export default function App() {
         />
       )}
 
-      {showPlans && (
-        <PlansPage accent={accent} ent={entitlements} onDismiss={() => setShowPlans(false)} />
-      )}
-
       {showChangelog && (
         <ChangelogPage accent={accent} onDismiss={() => setShowChangelog(false)} />
+      )}
+
+      {showFinance && (
+        <FinancePage accent={accent} onDismiss={() => setShowFinance(false)} />
       )}
 
       <Presence show={showSettings}>

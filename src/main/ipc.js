@@ -35,8 +35,6 @@ import {
 } from './claudePanel'
 import { getTtsConfigPublic, setTtsConfig, synthesizeTts } from './tts'
 import { getSttConfigPublic, setSttConfig, transcribe } from './stt'
-import { getCredits } from './credits'
-import { licensePublic, redeemCode, clearLicense, featuresOf, can, setLicenseChangeSender } from './license'
 import { resolveExecutable, shimSpawnSpec } from './exec'
 import { createCapabilityCache } from './provider-capabilities'
 import { readChanges, updateIndex } from './git-changes'
@@ -91,9 +89,9 @@ const cliEngineChildren = new Set()
 const ptySessions = new Map()
 
 // Hard ceiling on concurrently live PTYs, enforced in MAIN. The renderer has
-// its own tier-aware grid cap, but that is a UI affordance: a renderer bug (or
+// its own grid cap, but that is a UI affordance: a renderer bug (or
 // a crew launch that loops) could ask for hundreds of shells and main would
-// spawn every one. 64 is far above any real tier's grid cap and far below
+// spawn every one. 64 is far above the grid cap and far below
 // "your machine stops responding".
 const MAX_LIVE_PTYS = 64
 
@@ -1438,7 +1436,7 @@ export function registerIpcHandlers(win) {
 
   scrollback = new ScrollbackStore(app.getPath('userData'))
   try { sweepThreadEventFiles(app.getPath('userData')) } catch {}
-  // Late-bound refs so shell commands (hunt, credits…) can reach the live
+  // Late-bound refs so shell commands (hunt, …) can reach the live
   // stores without importing ipc.js (circular).
   runtime.scrollback = scrollback
   runtime.sessions = ptySessions
@@ -1723,7 +1721,6 @@ export function registerIpcHandlers(win) {
     }
     const result = resetSushUserData({
       userData: app.getPath('userData'),
-      keepLicense: payload.keepLicense === true,
       confirmation: payload.confirmation
     })
     if (!result.ok) return result
@@ -1756,11 +1753,6 @@ export function registerIpcHandlers(win) {
   })
   ipcMain.handle('sush:oauth-google-cancel', () => cancelGoogleFlow())
   ipcMain.handle('sush:connect-start', (event, payload) => {
-    // Provider Connect is a paid gate (Plus+). Enforced here — start is the
-    // only entry point; finish/cancel require a flow this call created.
-    if (!can('providerConnect')) {
-      return { ok: false, error: 'Connecting provider accounts is a Plus feature. Redeem a code in Settings ▸ Plan.', locked: true }
-    }
     return startConnectFlow(payload ?? {})
   })
   ipcMain.handle('sush:connect-finish', (event, payload) => finishConnectFlow(payload ?? {}))
@@ -1829,13 +1821,6 @@ export function registerIpcHandlers(win) {
   ipcMain.handle('sush:finance-summary', requireUser((user) => financeSummary(user.id, activeUserEnv({ includeAccounts: false }))))
   ipcMain.handle('sush:finance-set', requireUser((user, patch) => setFinanceSettings(user.id, patch || {})))
   ipcMain.handle('sush:accounts-add', requireUser((user, { provider, label }) => {
-    // Tier gate: a plan caps how many account slots one CLI can hold. The
-    // hard ceiling (MAX_SLOTS in accounts.js) still applies above this.
-    const cap = featuresOf().slots
-    const current = listAccounts(user.id).providers?.[provider]?.slots?.length || 0
-    if (current >= cap) {
-      return { ok: false, error: `Your plan allows ${cap} account${cap === 1 ? '' : 's'} per CLI. Redeem a code in Settings ▸ Plan to add more.`, locked: true }
-    }
     return addAccount(user.id, provider, label)
   }))
   ipcMain.handle('sush:accounts-switch', requireUser((user, { provider, slotId }) => switchAccount(user.id, provider, slotId)))
@@ -1868,44 +1853,18 @@ export function registerIpcHandlers(win) {
   // renderer; the renderer sends text, main returns audio bytes to play.
   ipcMain.handle('sush:tts-config-get', () => getTtsConfigPublic())
   ipcMain.handle('sush:tts-config-set', (event, payload = {}) => {
-    // Cloud voices are a paid tier; the system (SAPI) voice is always free.
-    if (payload.provider && payload.provider !== 'system' && !can('cloudTts')) {
-      return { ok: false, error: 'Cloud voices are a Plus feature. Redeem a code in Settings ▸ Plan.', locked: true, ...getTtsConfigPublic() }
-    }
     return setTtsConfig(payload)
   })
   ipcMain.handle('sush:tts-synthesize', (event, payload = {}) => {
-    // If the tier lapsed (e.g. a trial code expired) fall back to system voice
-    // rather than keep calling the paid API on a config that's no longer unlocked.
-    if (!can('cloudTts')) return { ok: false, fallback: true }
     return synthesizeTts(payload)
   })
 
-  // ── Whisper dictation + Quiet Credits ─────────────────────────────────────
+  // ── Whisper dictation ─────────────────────────────────────────────────────
   // The transcription key lives in main (never crosses to the renderer); the
-  // renderer sends captured mic bytes and gets text back. Dictation is metered
-  // by the local Quiet Credits bucket, gated per tier — available to everyone
-  // (free tier gets a small monthly allowance), so it's never license-locked.
+  // renderer sends captured mic bytes and gets text back.
   ipcMain.handle('sush:stt-config-get', () => getSttConfigPublic())
   ipcMain.handle('sush:stt-config-set', (event, payload = {}) => setSttConfig(payload))
   ipcMain.handle('sush:stt-transcribe', (event, payload = {}) => transcribe(payload))
-  ipcMain.handle('sush:credits-get', () => getCredits())
-
-  // ── License / tiers (offline unlock codes) ────────────────────────────────
-  // One broadcast path for every license change — redeemCode/clearLicense emit
-  // through this whether they're called from IPC or the `unlock` shell command.
-  setLicenseChangeSender((pub) => {
-    if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('sush:license-changed', pub)
-  })
-  ipcMain.handle('sush:license-get', () => licensePublic())
-  ipcMain.handle('sush:license-redeem', (event, { code } = {}) => {
-    const r = redeemCode(code)
-    return r.ok ? { ...r, ...licensePublic() } : r
-  })
-  ipcMain.handle('sush:license-clear', () => {
-    const r = clearLicense()
-    return { ...r, ...licensePublic() }
-  })
 
   // ── Battery / power source (auto power-saver) ──────────────────────────────
   // One si.battery() read on demand (the renderer polls slowly). powerMonitor
@@ -2389,9 +2348,6 @@ export function registerIpcHandlers(win) {
   // under <repoRoot>/.sush-worktrees/<n> on a dedicated `sush/<n>` branch
   // and returns its path for the session to spawn in.
   ipcMain.handle('sush:git-worktree-add', async (event, { cwd, name } = {}) => {
-    if (!can('developerWorkflows')) {
-      return { ok: false, error: 'Isolated worktrees are available on Dev, Max, and Enterprise.' }
-    }
     const dir = existingDirectory(cwd)
     if (!dir) return { ok: false, error: 'Working directory does not exist' }
     const safe = String(name ?? '').trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)

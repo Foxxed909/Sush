@@ -1,12 +1,11 @@
 import React, { useRef, useState } from 'react'
 import Icon from '../Icons'
 import { rgba } from '../../lib/ui'
-import { TIER_META } from '../PlansPage'
 import { loadCustomAgents, saveCustomAgents } from '../../lib/agents'
 import { Section, Row, Label, Hint } from './primitives'
 
-// Plan summary + preferences backup. Full pricing wall (PlansPage) is soft-retired
-// for solo use — see docs/ladder-pricing-tier-layout.md. Unlock codes still work.
+// Profile: release notes and a preferences backup. Everything in Sush is
+// unlocked, so there is no plan or unlock-code surface here.
 
 function BackupRow({ accent, settings, onChange }) {
   const fileRef = useRef(null)
@@ -56,72 +55,9 @@ function BackupRow({ accent, settings, onChange }) {
   )
 }
 
-function RedeemRow({ accent, ent }) {
-  const [code, setCode] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState(null)
-
-  const redeem = async () => {
-    const c = code.trim()
-    if (!c || busy) return
-    setBusy(true); setMsg(null)
-    const r = await ent.redeem?.(c)
-    setBusy(false)
-    if (r?.ok) {
-      setMsg({ ok: true, text: `Unlocked ${TIER_META[r.tier]?.label || r.tier}.` })
-      setCode('')
-    } else {
-      setMsg({ ok: false, text: r?.error || 'Could not redeem that code.' })
-    }
-  }
-
+export default function ProfileSection({ accent, settings, onChange }) {
   return (
-    <Row>
-      <Label>Unlock code</Label>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <input
-          value={code}
-          onChange={e => setCode(e.target.value.toUpperCase())}
-          onKeyDown={e => { if (e.key === 'Enter') redeem() }}
-          placeholder="SUSH-PLUS-…"
-          spellCheck={false}
-          className="sush-mono"
-          style={{ flex: 1, background: 'var(--surface-2)', border: '1px solid var(--border-2)', color: 'var(--text-2)', borderRadius: 8, padding: '8px 10px', fontSize: 12, outline: 'none', letterSpacing: 0.4 }}
-        />
-        <button
-          onClick={redeem}
-          disabled={!code.trim() || busy}
-          style={{ flexShrink: 0, fontSize: 12, fontWeight: 800, color: code.trim() && !busy ? '#0a0a0a' : 'var(--text-4)', background: code.trim() && !busy ? accent : 'var(--surface-2)', border: `1px solid ${rgba(accent, 0.4)}`, borderRadius: 999, padding: '0 16px', cursor: code.trim() && !busy ? 'pointer' : 'default' }}
-        >
-          {busy ? '…' : 'Redeem'}
-        </button>
-      </div>
-      {msg && <div style={{ fontSize: 11, fontWeight: 700, color: msg.ok ? '#7fd6a0' : '#ff8aa0', marginTop: 6 }}>{msg.text}</div>}
-      <Hint>Works offline. No account or payment details needed.</Hint>
-    </Row>
-  )
-}
-
-export default function PlanSection({ accent, ent, settings, onChange }) {
-  const tier = ent.tier || 'free'
-  const meta = TIER_META[tier] || TIER_META.free
-  return (
-    <Section id="Plan" icon="star" label="Plan" accent={accent}>
-      <Row>
-        <div className="flex items-center" style={{ gap: 13, padding: '14px 16px', borderRadius: 'var(--r-lg)', border: `1px solid ${rgba(meta.color, 0.35)}`, background: rgba(meta.color, 0.07) }}>
-          <span className="flex items-center justify-center" style={{ width: 36, height: 36, borderRadius: 10, background: rgba(meta.color, 0.15), border: `1px solid ${rgba(meta.color, 0.4)}`, color: meta.color, flexShrink: 0 }}>
-            <Icon name="star" size={16} strokeWidth={2} />
-          </span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--text-1)' }}>
-              {meta.label} plan {ent.expiry && <span style={{ color: 'var(--text-3)', fontWeight: 700, fontSize: 11 }}>· trial</span>}
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>{meta.blurb}</div>
-          </div>
-        </div>
-        <Hint>Have an unlock code? Redeem it below.</Hint>
-      </Row>
-      <RedeemRow accent={accent} ent={ent} />
+    <Section id="Profile" icon="star" label="Profile" accent={accent}>
       <Row>
         <Label>What’s new</Label>
         <button

@@ -45,7 +45,7 @@ export const SLOT_PROVIDERS = {
   }
 }
 
-// Must stay at least as high as the largest advertised tier allowance.
+// Hard ceiling on account slots per CLI. Every account is unlocked; this is the only cap.
 const MAX_SLOTS = 50
 
 function identityDir(userId) {

@@ -5,7 +5,7 @@ hand off Claude Code / Codex / Gemini / OpenCode sessions — with multi-account
 limit rotation, usage guarding, voice dictation, and full offline operation.
 
 Sush is offline-first: no account, no telemetry, no server. Your license,
-settings, scrollback, and credits meter all live on your disk.
+settings, and scrollback all live on your disk.
 
 ## What it does
 
@@ -27,9 +27,9 @@ settings, scrollback, and credits meter all live on your disk.
   (`Ctrl+Shift+F`) or via the `hunt` command.
 - **Workspace digest** — one action summarizes a whole crew's session output
   into a Markdown report via your logged-in CLI.
-- **Voice** — Whisper dictation (cloud, your own key, or fully offline via
-  local whisper.cpp) metered by a transparent local "Quiet Credits" bucket.
-- **A real shell toolkit** — `hunt`, `credits`, `doctor`, `snippet`, `jwt`,
+- **Voice** — Whisper dictation (cloud with your own key, or fully offline via
+  local whisper.cpp).
+- **A real shell toolkit** — `hunt`, `doctor`, `snippet`, `jwt`,
   `regex`, `dns`, `headers`, `case`, `color`, `base`, and more, all built in.
 - **Battery-honest** — focus-gated polling, idle sleep, auto power-saver, and
   a reduce-motion mode; every ornament has an off-switch.
@@ -68,7 +68,6 @@ npm test          # vitest — unit tests over the pure renderer/main libs
 npm run build      # electron-vite build → out/
 npm run package    # electron-builder → dist/ (NSIS / dmg / AppImage)
 npm run usage       # tools/claude-usage.mjs — CLI usage probe
-npm run mint         # tools/mint-code.mjs — mint an offline unlock code
 ```
 
 Requires Node 22.12+. Packaging targets NSIS (Windows), dmg (macOS), and
@@ -86,14 +85,6 @@ directory, so app-managed settings and identities are separate from stable.
 External CLI tools may still use their own shared settings or credentials.
 The GitHub Actions Nightly packaging workflow uploads platform artifacts;
 it does not publish a release or sign installers.
-
-## Plans
-
-Sush is fully usable for free; paid tiers raise the ceilings (account slots
-per CLI, grid session cap, dictation minutes) and unlock custom agents, cloud
-voices, connected provider accounts, and the Usage Guard. Unlock codes are
-offline HMAC codes — no payment rails, no account required. Redeem one in
-Settings ▸ Plan, or run `unlock SUSH-...` in any session.
 
 ## Documentation
 

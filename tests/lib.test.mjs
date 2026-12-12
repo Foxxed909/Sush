@@ -4,7 +4,6 @@ import { describe, it, expect } from 'vitest'
 import { hexToRgb, rgba } from '../src/renderer/src/lib/ui.js'
 import { classify, detectLimit, stripAnsi, summarize } from '../src/renderer/src/lib/agentActivity.js'
 import { parseIntent, runningTargets, agentIdFromToken } from '../src/renderer/src/lib/seducia.js'
-import { formatCredits } from '../src/renderer/src/lib/dictation.js'
 import { perfModeOf, withPerfMode } from '../src/renderer/src/lib/power.js'
 import { crewToAgents, parseRepoCrew } from '../src/renderer/src/lib/crews.js'
 import { buildCustomTheme } from '../src/renderer/src/themes/index.js'
@@ -85,21 +84,6 @@ describe('seducia intent parser', () => {
     expect(runningTargets(tabs, 'claude').map(t => t.id)).toEqual(['1'])
     expect(runningTargets(tabs, 'reviewer').map(t => t.id)).toEqual(['2'])
     expect(runningTargets(tabs, 'all')).toHaveLength(2)
-  })
-})
-
-describe('quiet credits formatting', () => {
-  it('formats large balances in minutes', () => {
-    expect(formatCredits(660)).toBe('11m left')
-  })
-  it('formats mixed minutes and seconds', () => {
-    expect(formatCredits(95)).toBe('1m 35s left')
-  })
-  it('formats sub-minute balances in seconds', () => {
-    expect(formatCredits(42)).toBe('42s left')
-  })
-  it('clamps negatives to zero', () => {
-    expect(formatCredits(-5)).toBe('0s left')
   })
 })
 

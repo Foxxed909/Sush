@@ -5,7 +5,6 @@ import { writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
-import { getCredits, canSpend, consumeCredits } from './credits'
 import { resolveExecutable, shimSpawnSpec } from './exec'
 import { getActiveUser, getLegacyOwnerId, isLegacyOwnershipEstablished, listUsers } from './users'
 import { safeStorageState } from './secure-storage'
@@ -28,8 +27,8 @@ const execFileAsync = promisify(execFile)
 //
 // Engine is provider-shaped — and the promised local/offline engine is here:
 // 'local' runs the user's own whisper.cpp binary against a downloaded model.
-// Fully offline, no API key, and it never spends Quiet Credits (those
-// denominate OpenAI's per-minute billing; your own CPU is free). The mic clip
+// Fully offline, no API key, and no per-minute billing (your own CPU is free).
+// The mic clip
 // arrives as webm/opus, so local mode needs ffmpeg on PATH to convert it to
 // the 16 kHz WAV whisper.cpp reads.
 const PROVIDERS = ['openai', 'local']
@@ -88,13 +87,11 @@ function publicConfig(c, status = safeStorageState(safeStorage)) {
     localStatus,
     safeStorage: status.secure,
     safeStorageBackend: status.backend,
-    defaults: DEFAULTS,
-    credits: getCredits()
+    defaults: DEFAULTS
   }
 }
 
 // Renderer-safe view: never the key itself, just whether one is set + config.
-// Credits ride along so the dictation UI can show the remaining allowance.
 export function getSttConfigPublic() {
   const loaded = load()
   if (!loaded.ok) return { ok: false, error: loaded.error, ...publicConfig(emptyConfig()) }
@@ -116,14 +113,12 @@ export function setSttConfig({ provider, model, apiKey, localBin, localModel } =
 
 // Transcribe a captured clip. `audio` is base64, `mime` its container type,
 // `seconds` the recorded duration (the renderer knows it — Whisper's response
-// doesn't reliably include it). The OpenAI path spends Quiet Credits on
-// success; the local path is free by design.
-export async function transcribe({ audio, mime, seconds, language } = {}) {
+// doesn't reliably include it).
+export async function transcribe({ audio, mime, language } = {}) {
   const loaded = load()
   if (!loaded.ok) return { ok: false, error: loaded.error }
   const c = loaded.config
   const provider = PROVIDERS.includes(c.provider) ? c.provider : 'local'
-  const dur = Math.max(0, Number(seconds) || 0)
   if (!audio) return { ok: false, error: 'No audio captured.' }
 
   try {
@@ -133,20 +128,14 @@ export async function transcribe({ audio, mime, seconds, language } = {}) {
     if (provider === 'local') {
       const r = await localTranscribe(bytes, mime, c, language)
       if (!r.ok) return r
-      return { ok: true, text: r.text, credits: getCredits() }
+      return { ok: true, text: r.text }
     }
 
-    if (!canSpend(dur)) {
-      return { ok: false, error: 'out-of-credits', credits: getCredits() }
-    }
     const key = decryptKey(c)
     if (!key) return { ok: false, error: 'no-key' }
     const text = await openaiTranscribe(bytes, mime, key, c, language)
     if (text == null) return { ok: false, error: 'Transcription provider unavailable.' }
-    // Charge the meter for the audio we actually sent (min 1s so a real clip
-    // always costs something), then hand back the fresh balance.
-    const credits = consumeCredits(Math.max(1, dur))
-    return { ok: true, text: String(text).trim(), credits }
+    return { ok: true, text: String(text).trim() }
   } catch (e) {
     return { ok: false, error: e?.message || 'Transcription failed.' }
   }

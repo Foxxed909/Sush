@@ -173,6 +173,26 @@ function addTo(map, key, rec, usd) {
   else b.usd += usd
   map.set(key, b)
 }
+function addDaily(map, key, rec, tokens, usd) {
+  const day = map.get(key) || { usd: 0, tokens: 0, requests: 0, models: new Map() }
+  const model = rec.model || 'unknown'
+  const m = day.models.get(model) || { model, usd: 0, tokens: 0, requests: 0 }
+  day.usd += usd ?? 0; day.tokens += tokens; day.requests += 1
+  m.usd += usd ?? 0; m.tokens += tokens; m.requests += 1
+  day.models.set(model, m)
+  map.set(key, day)
+}
+function dailyRows(map) {
+  return [...map.entries()]
+    .map(([key, d]) => ({
+      key,
+      usd: round(d.usd),
+      tokens: d.tokens,
+      requests: d.requests,
+      models: [...d.models.values()].map(m => ({ ...m, usd: round(m.usd) })).sort((a, b) => b.tokens - a.tokens)
+    }))
+    .sort((a, b) => a.key.localeCompare(b.key))
+}
 const sorted = map => [...map.entries()].map(([key, v]) => ({ key, ...v, usd: round(v.usd) })).sort((a, b) => b.usd - a.usd || b.tokens - a.tokens)
 const round = n => Math.round(n * 100) / 100
 
@@ -188,6 +208,9 @@ export function summarize(accounts = [], settings = {}, now = Date.now()) {
   const plans = settings.plans || {}
 
   const byDay = new Map(), byProject = new Map(), byModel = new Map()
+  // Every scanned day (not just this month), so today and yesterday can be
+  // compared even across a month boundary: dayKey -> { usd, tokens, requests, models: Map }
+  const daily = new Map()
   const unpricedModels = new Set()
   let usd = 0, tokens = 0, last7Usd = 0
   const rows = []
@@ -207,9 +230,10 @@ export function summarize(accounts = [], settings = {}, now = Date.now()) {
     for (const rec of acct.records || []) {
       if (rec.id && byId.get(rec.id) !== rec) continue
       if (!row.lastUsedAt || rec.ts > row.lastUsedAt) row.lastUsedAt = rec.ts
-      if (monthKey(rec.ts) !== month) continue
       const cost = costOf(rec, prices)
       const t = tokenSum(rec)
+      addDaily(daily, dayKey(rec.ts), rec, t, cost)
+      if (monthKey(rec.ts) !== month) continue
       if (cost == null) { unpricedModels.add(rec.model); row.unpricedTokens += t }
       else { row.usd += cost; usd += cost; if (rec.ts >= weekAgo) last7Usd += cost }
       row.tokens += t; tokens += t; row.requests += 1
@@ -240,6 +264,9 @@ export function summarize(accounts = [], settings = {}, now = Date.now()) {
     valueRatio: planUsd > 0 ? Math.round((usd / planUsd) * 10) / 10 : null,
     budgetUsd,
     budgetState: budgetUsd == null ? 'none' : usd >= budgetUsd ? 'over' : forecastUsd >= budgetUsd ? 'forecast-over' : usd >= budgetUsd * 0.8 ? 'near' : 'ok',
+    todayKey: dayKey(now),
+    yesterdayKey: dayKey(now - 864e5),
+    daily: dailyRows(daily),
     days: sorted(byDay).sort((a, b) => a.key.localeCompare(b.key)),
     projects: sorted(byProject).slice(0, 8),
     models: sorted(byModel),

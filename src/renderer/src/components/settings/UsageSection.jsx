@@ -3,11 +3,10 @@ import StatusIcon from '../StatusIcon'
 import Icon from '../Icons'
 import UsageBar from '../UsageBar'
 import { rgba } from '../../lib/ui'
-import { useEntitlements } from '../../hooks/useEntitlements'
 import { useOnline } from '../../hooks/useOnline'
 import { activeProviderUsage, claudeLimitStatus, providerNeedsNetwork } from '../../lib/usageStatus'
 import { POOL_PROVIDERS } from '../../lib/agents'
-import { Section, Row, Label, Hint, Segment, LockNote, ago } from './primitives'
+import { Section, Row, Label, Hint, Segment, ago } from './primitives'
 
 const USAGE_INTERVALS = [[0, 'Off'], [30, '30s'], [60, '1 min'], [300, '5 min']]
 
@@ -19,24 +18,9 @@ function guardPreview(mode, pct) {
 }
 
 function UsageGuardBlock({ accent, settings, set }) {
-  const ent = useEntitlements()
-  const locked = !ent.can('usageGuard')
-  const handoffLocked = !ent.can('autoHandoff')
-  const enabled = settings.usageGuardEnabled === true && !locked
+  const enabled = settings.usageGuardEnabled === true
   const pct = settings.usageGuardPct ?? 80
   const mode = settings.usageGuardMode || 'warn'
-
-  if (locked) {
-    return (
-      <Row>
-        <Label>Usage Guard</Label>
-        <LockNote accent={accent}>
-          Stop Claude before the limit stops you: pick a threshold (e.g. 80%) and Sush warns,
-          hands off, or blocks — your choice. A <strong style={{ color: accent }}>Pro</strong> feature — see <strong style={{ color: accent }}>Plan</strong>.
-        </LockNote>
-      </Row>
-    )
-  }
 
   return (
     <Row>
@@ -64,7 +48,7 @@ function UsageGuardBlock({ accent, settings, set }) {
               value={mode}
               options={[
                 ['warn', 'Warn'],
-                ['handoff', 'Auto-handoff', { locked: handoffLocked, lockTitle: 'Hands-free handoff is an Ultra feature — see Plan' }],
+                ['handoff', 'Auto-handoff'],
                 ['block', 'Block']
               ]}
               onChange={(m) => set('usageGuardMode', m)}

@@ -19,8 +19,7 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const appVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
 const dist = join(root, 'out', 'renderer')
 const cliArgs = process.argv.slice(2)
-const plansOnly = cliArgs.includes('--plans-only')
-const explicitOutDir = cliArgs.find(arg => arg !== '--plans-only')
+const explicitOutDir = cliArgs.find(Boolean)
 const outDir = resolve(explicitOutDir || join(root, 'shots'))
 mkdirSync(outDir, { recursive: true })
 if (!existsSync(join(dist, 'index.html'))) {
@@ -53,7 +52,6 @@ const stub = `
 (() => {
   const now = Date.now()
   const user = { id: 'u1', name: 'Taylor', color: '#ff6b9d', avatar: 'T', hasPin: false, isolation: 'cli', createdAt: now - 86400e3, lastUsedAt: now }
-  const credits = { tier: 'enterprise', allowanceSec: 600000, usedSec: 4200, remainingSec: 595800, resetAt: now + 20 * 86400e3, period: '2026-07' }
   const ptyListeners = []
   const stateListeners = []
   const startRequests = []
@@ -113,18 +111,6 @@ const stub = `
       { id: 't-2', agent: 'claude', label: 'Claude Code', model: 'claude-opus-5-5', cwd: '/home/taylor/sush', state: 'waiting', last: 'Tests pass. Want me to open a PR?', startedAt: now - 900e3 }
     ] }),
     usersActivate: async () => ({ ok: true, user }),
-    licenseGet: async () => ({ tier: 'enterprise', expiry: null,
-      features: { slots: 50, gridCap: 32, customAgents: true, cloudTts: true, usageGuard: true, autoHandoff: true, providerConnect: true, developerWorkflows: true, themes: 'all', fleetSeats: 20, privateFleet: true },
-      tiers: {
-        free:  { slots: 1,  gridCap: 4,  customAgents: false, cloudTts: false, usageGuard: false, autoHandoff: false, providerConnect: false, developerWorkflows: false, themes: 'base' },
-        plus:  { slots: 4,  gridCap: 9,  customAgents: true,  cloudTts: true,  usageGuard: false, autoHandoff: false, providerConnect: true,  developerWorkflows: false, themes: 'all' },
-        dev:   { slots: 5,  gridCap: 10, customAgents: true,  cloudTts: true,  usageGuard: false, autoHandoff: false, providerConnect: true,  developerWorkflows: true, themes: 'all' },
-        pro:   { slots: 6,  gridCap: 12, customAgents: true,  cloudTts: true,  usageGuard: true,  autoHandoff: false, providerConnect: true,  developerWorkflows: false, themes: 'all' },
-        ultra: { slots: 10, gridCap: 20, customAgents: true,  cloudTts: true,  usageGuard: true,  autoHandoff: true,  providerConnect: true,  developerWorkflows: false, themes: 'all' },
-        max:   { slots: 16, gridCap: 25, customAgents: true,  cloudTts: true,  usageGuard: true,  autoHandoff: true,  providerConnect: true,  developerWorkflows: true, themes: 'all' },
-        enterprise: { slots: 50, gridCap: 32, customAgents: true, cloudTts: true, usageGuard: true, autoHandoff: true, providerConnect: true, developerWorkflows: true, themes: 'all', fleetSeats: 20, privateFleet: true }
-      } }),
-    creditsGet: async () => credits,
     claudeLimitsGet: async () => ({ ok: true, limits: { status: 'allowed', rateLimitType: '', resetsAt: now + 3600e3, sessionPct: 42, weekPct: 18, at: now } }),
     batteryStatus: async () => ({ ok: true, hasBattery: true, percent: 74, charging: false }),
     startPty: async ({ tabId, cwd, agentId }) => {
@@ -198,7 +184,6 @@ const stub = `
     ttsConfigGet: async () => ({ provider: 'system', hasKey: false, voice: '', model: '', safeStorage: true }),
     getAllCommands: async () => ([
       { name: 'hunt', description: 'Search the output of every open session', usage: 'hunt <text>', aliases: ['searchall'] },
-      { name: 'credits', description: 'Show your Quiet Credits dictation balance', usage: 'credits [reset]', aliases: ['quiet'] },
       { name: 'doctor', description: 'Check the Sush workspace environment', usage: 'doctor', aliases: [] },
       { name: 'jwt', description: 'Decode a JSON Web Token', usage: 'jwt <token>', aliases: [] }
     ]),
@@ -934,7 +919,7 @@ await shot('05e-saved-split')
 // 6 — Settings
 await page.keyboard.press('Control+,')
 await page.locator('.st-root').waitFor({ state: 'visible', timeout: 5000 })
-await page.locator('.st-nav-item', { hasText: 'Profile & plan' }).click()
+await page.locator('.st-nav-item', { hasText: 'Profile' }).click()
 await shot('06-settings')
 for (const [label, name] of [['Appearance', '06a-settings-appearance'], ['Terminal', '06b-settings-terminal'], ['Agents', '06c-settings-agents'], ['Performance', '06d-settings-performance'], ['Finance', '06f-settings-finance']]) {
   await page.locator('.st-nav-item', { hasText: label }).first().click()
@@ -947,37 +932,14 @@ await page.waitForTimeout(250)
 if (!(await page.locator('.st-row:visible').count())) throw new Error('Settings search found nothing for "wallpaper"')
 await shot('06e-settings-search')
 await page.locator('.st-search input').fill('')
-await page.locator('.st-nav-item', { hasText: 'Profile & plan' }).click()
+await page.locator('.st-nav-item', { hasText: 'Profile' }).click()
 await page.keyboard.press('Escape')
 await page.waitForTimeout(300)
 // Close settings if Escape didn't (click the backdrop-ish close button)
 await page.evaluate(() => { document.querySelector('[title="Close"], [aria-label="Close"]')?.click() })
 
-// 7 — Plans page
-await page.evaluate(() => window.dispatchEvent(new CustomEvent('sush:open-plans')))
-await shot('07-plans')
-await page.locator('.sush-fan-card[aria-pressed="true"]').screenshot({ path: join(outDir, '07-enterprise.png') })
-console.log('✓', '07-enterprise')
-await page.keyboard.press('Escape')
-await page.evaluate(() => { document.querySelector('[title="Close"], [aria-label="Close"]')?.click() })
-
-// The six-card deck switches to the same vertical card layout before it can
-// crowd a compact window. Capture it independently from the desktop fan.
-await page.setViewportSize({ width: 900, height: 900 })
-await page.evaluate(() => window.dispatchEvent(new CustomEvent('sush:open-plans')))
-await shot('07-plans-narrow')
-await page.keyboard.press('Escape')
-await page.evaluate(() => { document.querySelector('[title="Close"], [aria-label="Close"]')?.click() })
 await page.setViewportSize({ width: 1440, height: 900 })
-
-if (plansOnly) {
-  await browser.close()
-  server.close()
-  console.log('done →', outDir)
-  process.exit(0)
-}
-
-// Plans has several nested interactive surfaces. Reload before the launcher so
+// Reload before the launcher so a stale backdrop can never mask the next visual assertion.
 // a stale backdrop can never mask the next visual assertion.
 await page.reload({ waitUntil: 'networkidle' })
 await page.waitForTimeout(1200)
