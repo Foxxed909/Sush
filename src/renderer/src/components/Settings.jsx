@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Icon from './Icons'
 import { rgba } from '../lib/ui'
-import { useEntitlements } from '../hooks/useEntitlements'
 import TrafficLights from './shell/TrafficLights'
-import PlanSection from './settings/PlanSection'
+import ProfileSection from './settings/ProfileSection'
 import AccountsSection from './settings/AccountsSection'
 import UsageSection from './settings/UsageSection'
 import FinanceSection from './settings/FinanceSection'
@@ -18,14 +17,14 @@ import { SECTION_DESCRIPTIONS } from './settings/primitives'
 // The Settings shell: header, searchable nav, scroll-spy, and the sections —
 // each of which lives in its own file under ./settings. The nav array below
 // is rendered in ORDER for both the rail and the body, so the two can never
-// disagree again (the old page listed Plan first but scrolled to AI first).
+// disagree again (the old page listed Profile first but scrolled to AI first).
 //
 // Search is row-level: the query matches each setting row's rendered text
 // (label, state text, description), not just section names — so "tray",
 // "wallpaper" or "quiet hours" land on the exact control.
 // `tile`: the System Settings-style coloured square behind each icon.
 const SETTINGS_NAV = [
-  { id: 'Plan', label: 'Profile & plan', icon: 'star', group: 'You', tile: 'accent' },
+  { id: 'Profile', label: 'Profile', icon: 'star', group: 'You', tile: 'accent' },
   { id: 'Accounts', label: 'Accounts', icon: 'users', group: 'You', tile: '#0a84ff' },
   { id: 'Usage & Guard', label: 'Usage & limits', icon: 'activity', group: 'You', tile: '#30d158' },
   { id: 'Finance', label: 'Finance', icon: 'chart', group: 'You', tile: '#32ade6' },
@@ -49,7 +48,6 @@ const LAST_KEY = 'sush-settings-page'
 // don't match, so a query still finds a control wherever it lives.
 export default function Settings({ settings, onChange, onClose, accent, onEditSushrc, initialPage }) {
   const set = (key, val) => onChange({ ...settings, [key]: val })
-  const ent = useEntitlements()
   const [voices, setVoices] = useState([])
 
   useEffect(() => {
@@ -185,12 +183,12 @@ export default function Settings({ settings, onChange, onClose, accent, onEditSu
             </div>
           )}
           {q && <div className="st-results-head">Results for “{query}”</div>}
-          {show('Plan') && <PlanSection accent={accent} ent={ent} settings={settings} onChange={onChange} />}
+          {show('Profile') && <ProfileSection accent={accent} settings={settings} onChange={onChange} />}
           {show('Accounts') && <AccountsSection accent={accent} />}
           {show('Usage & Guard') && <UsageSection accent={accent} settings={settings} set={set} />}
           {show('Finance') && <FinanceSection />}
-          {show('Agents & Seducia') && <AgentsSection accent={accent} ent={ent} settings={settings} set={set} />}
-          {show('Voice & Dictation') && <VoiceSection accent={accent} settings={settings} set={set} voices={voices} ent={ent} />}
+          {show('Agents & Seducia') && <AgentsSection accent={accent} settings={settings} set={set} />}
+          {show('Voice & Dictation') && <VoiceSection accent={accent} settings={settings} set={set} voices={voices} />}
           {show('Appearance') && <AppearanceSection accent={accent} settings={settings} set={set} />}
           {show('Terminal') && <TerminalSection accent={accent} settings={settings} set={set} />}
           {show('Power') && <PowerSection accent={accent} settings={settings} set={set} onChange={onChange} />}

@@ -143,7 +143,7 @@ function createWindow() {
   // Frameless windows have no menu, so wire DevTools to F12 / Ctrl+Shift+I
   // ourselves (it's no longer auto-opened — see below). Dev builds only, or
   // SUSH_DEVTOOLS=1: in a packaged build DevTools hands anyone the full
-  // privileged bridge (credits reset, licence, file writes) from a console.
+  // privileged bridge (file writes, settings, account tokens) from a console.
   const devToolsAllowed = !app.isPackaged || process.env.SUSH_DEVTOOLS === '1'
   win.webContents.on('before-input-event', (_e, input) => {
     if (!devToolsAllowed || input.type !== 'keyDown') return
@@ -164,7 +164,7 @@ function createWindow() {
   registerIpcHandlers(win)
 }
 
-// One Sush at a time. Two instances shared accounts, credits, scrollback and
+// One Sush at a time. Two instances shared accounts, scrollback and
 // settings files with no coordination and could corrupt them; a second launch
 // now just brings the existing window forward.
 const gotSingleInstanceLock = app.requestSingleInstanceLock()

@@ -7,7 +7,7 @@
 //      command line, label or any other field the launcher would spread in;
 //   2. actions that execute or destroy (launch, run, close-*) need a click.
 
-// Model-supplied `count` is bounded here; the launcher additionally caps by plan.
+// Model-supplied `count` is bounded here; the launcher additionally caps by grid size.
 export const MAX_AGENTS_PER_ACTION = 12
 
 // Only these intents change what is running on the machine.

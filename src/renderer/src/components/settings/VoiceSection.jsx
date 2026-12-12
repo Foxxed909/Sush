@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import Icon from '../Icons'
 import { rgba } from '../../lib/ui'
-import { formatCredits } from '../../lib/dictation'
 import { Section, Row, Label, Hint, Segment, Toggle, inputStyle } from './primitives'
 
 // Voice & Dictation — everything spoken, in one place. TTS (Seducia speaks)
@@ -30,7 +29,7 @@ const STT_MODELS = ['whisper-1', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe']
 // default; the OpenAI route stays optional for people who explicitly configure
 // it. Keys are held in main and never round-tripped here.
 function DictationBlock({ accent, settings, set }) {
-  const [stt, setStt] = useState(null)     // public config + credits from main
+  const [stt, setStt] = useState(null)     // public config from main
   const [keyInput, setKeyInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -53,9 +52,6 @@ function DictationBlock({ accent, settings, set }) {
 
   const enabled = settings.hushEnabled !== false
   const autoSend = settings.hushAutoSend !== false
-  const credits = stt?.credits
-  const pct = credits && credits.allowanceSec ? Math.max(0, Math.min(100, Math.round(100 * credits.remainingSec / credits.allowanceSec))) : 0
-  const reset = credits?.resetAt ? new Date(credits.resetAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : null
 
   return (
     <>
@@ -98,9 +94,9 @@ function DictationBlock({ accent, settings, set }) {
             <Hint>
               {(stt?.provider || 'local') === 'local'
                 ? stt?.localStatus?.ready
-                  ? 'Local Whisper is ready — audio stays on this machine and never spends Quiet Credits.'
+                  ? 'Local Whisper is ready — audio stays on this machine.'
                   : `Local Whisper setup needed: ${(stt?.localStatus?.missing || ['whisper.cpp CLI', 'base.en model']).join(' + ')}. Nothing is sent to a cloud service.`
-                : 'Whisper via your own OpenAI key. Metered by Quiet Credits (below).'}
+                : 'Whisper via your own OpenAI key.'}
             </Hint>
           </Row>
 
@@ -165,19 +161,6 @@ function DictationBlock({ accent, settings, set }) {
           </Row>
           )}
 
-          {stt?.provider !== 'local' && credits && (
-            <Row>
-              <Label>Quiet Credits · {stt.credits.tier} plan</Label>
-              <div style={{ height: 8, borderRadius: 5, background: 'var(--surface-2)', border: '1px solid var(--border-2)', overflow: 'hidden' }}>
-                <div style={{ width: '100%', height: '100%', background: pct <= 10 ? '#ffb74d' : accent, transform: `scaleX(${pct / 100})`, transformOrigin: 'left', transition: 'transform 400ms var(--ease-out)' }} />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--text-4)', marginTop: 6, fontWeight: 600 }}>
-                <span>{formatCredits(credits.remainingSec)} of {Math.round(credits.allowanceSec / 60)}m</span>
-                {reset && <span>Refills {reset}</span>}
-              </div>
-              <Hint>Dictation minutes reset monthly. More on <strong style={{ color: accent }}>Plus</strong> and <strong style={{ color: accent }}>Pro</strong> — see <strong style={{ color: accent }}>Plan</strong>.</Hint>
-            </Row>
-          )}
         </>
       )}
       {err && <div role="alert" style={{ color: '#ff8aa0', fontSize: 11, fontWeight: 700, marginTop: 6 }}>{err}</div>}
@@ -189,8 +172,7 @@ function DictationBlock({ accent, settings, set }) {
 // by the user's own OpenAI/ElevenLabs key. The key is held in main and never
 // round-trips here — this panel only sends it once on save and shows whether
 // one is set. "Test" plays a sample through whichever engine is selected.
-export default function VoiceSection({ accent, settings, set, voices, ent }) {
-  const cloudLocked = !ent.can('cloudTts')
+export default function VoiceSection({ accent, settings, set, voices }) {
   const [tts, setTts] = useState(null)      // public cloud config from main
   const [keyInput, setKeyInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -264,13 +246,10 @@ export default function VoiceSection({ accent, settings, set, voices, ent }) {
             <Segment
               accent={accent}
               value={provider}
-              options={TTS_ENGINES.map(([val, lbl]) => [val, lbl, val !== 'system' && cloudLocked ? { locked: true, lockTitle: 'Cloud voices are a Plus feature — redeem a code under Plan' } : undefined])}
+              options={TTS_ENGINES.map(([val, lbl]) => [val, lbl])}
               onChange={(val) => saveCfg({ provider: val })}
               disabled={busy}
             />
-            {cloudLocked && (
-              <Hint>The system voice is free. Cloud neural voices (OpenAI / ElevenLabs) unlock with <strong style={{ color: accent }}>Plus</strong> — see <strong style={{ color: accent }}>Plan</strong>.</Hint>
-            )}
             <Hint>
               {provider === 'system'
                 ? 'Your built-in OS voices (robotic, but free and offline).'

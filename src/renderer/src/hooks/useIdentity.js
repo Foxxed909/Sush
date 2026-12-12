@@ -162,9 +162,9 @@ export function useIdentity() {
     return res
   }, [refresh])
 
-  const factoryReset = useCallback(async ({ confirmation, keepLicense = false } = {}) => {
+  const factoryReset = useCallback(async ({ confirmation } = {}) => {
     try {
-      return await window.sush.factoryReset({ confirmation, keepLicense })
+      return await window.sush.factoryReset({ confirmation })
     } catch (error) {
       return { ok: false, error: error?.message || 'Factory reset failed' }
     }

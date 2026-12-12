@@ -2,8 +2,6 @@ import { execFileSync } from 'child_process'
 import { app, Notification } from 'electron'
 import { ok, err, ansi } from './_helpers'
 import { registry } from '../shell/registry'
-import { getCredits, resetCredits } from '../credits'
-import { getSttConfigPublic } from '../stt'
 import { runtime } from '../shell/runtime'
 import { activeUserEnv, getActiveUser } from '../users'
 import { financeSummary } from '../finance'
@@ -87,44 +85,6 @@ export const notify = {
     } catch (e) {
       return err(`notify: ${e.message}`)
     }
-  }
-}
-
-export const credits = {
-  name: 'credits',
-  description: 'Show your Quiet Credits dictation balance',
-  usage: 'credits [reset]',
-  aliases: ['quiet'],
-  async run([sub]) {
-    // `credits reset` refills the local meter — it's your own offline bucket,
-    // so this is a dev/testing affordance, not a cheat around a server.
-    const c = sub === 'reset' ? resetCredits() : getCredits()
-    const mins = (s) => `${Math.round((Number(s) || 0) / 60)}m`
-    const width = 24
-    const usedPct = Math.min(1, (c.usedSec || 0) / Math.max(1, c.allowanceSec))
-    const filled = Math.round(usedPct * width)
-    const bar = ansi.pink('█'.repeat(filled)) + ansi.dim('░'.repeat(width - filled))
-    let reset = ''
-    try { reset = new Date(c.resetAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) } catch {}
-    // Footer reflects the ACTUAL dictation setup — the old fixed "set a key"
-    // line was wrong once a key existed, and doubly wrong on local whisper.cpp
-    // (which needs no key and spends no credits at all).
-    const stt = getSttConfigPublic()
-    const footer = stt.provider === 'local'
-      ? stt.localStatus?.ready
-        ? '  Dictation runs on local whisper.cpp — free, no credits spent.'
-        : `  Local Whisper needs: ${(stt.localStatus?.missing || ['whisper.cpp CLI', 'base.en model']).join(' + ')}.`
-      : stt.hasKey
-        ? '  Whisper key set. Cloud dictation spends this meter.'
-        : '  Set a Whisper key in Settings ▸ Voice to enable dictation.'
-    return ok([
-      ansi.bold(ansi.pink('Quiet Credits')) + ansi.dim(`  ·  ${c.tier} plan`),
-      ansi.dim('─'.repeat(42)),
-      `  ${bar}`,
-      `  ${ansi.cyan(mins(c.remainingSec))} left of ${mins(c.allowanceSec)} dictation this month`,
-      ansi.dim(`  Refills ${reset || 'next month'}. Speak with the mic or Ctrl+Shift+S.`),
-      ansi.dim(footer)
-    ].join('\r\n'))
   }
 }
 

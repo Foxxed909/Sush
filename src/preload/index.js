@@ -61,24 +61,14 @@ contextBridge.exposeInMainWorld('sush', {
   ttsConfigGet: () => ipcRenderer.invoke('sush:tts-config-get'),
   ttsConfigSet: (payload) => ipcRenderer.invoke('sush:tts-config-set', payload),
   ttsSynthesize: (payload) => ipcRenderer.invoke('sush:tts-synthesize', payload),
-  // Whisper dictation + Quiet Credits (key stays in main)
+  // Whisper dictation (key stays in main)
   sttConfigGet: () => ipcRenderer.invoke('sush:stt-config-get'),
   sttConfigSet: (payload) => ipcRenderer.invoke('sush:stt-config-set', payload),
   sttTranscribe: (payload) => ipcRenderer.invoke('sush:stt-transcribe', payload),
-  creditsGet: () => ipcRenderer.invoke('sush:credits-get'),
   onClaudePanelEvent: (callback) => {
     const listener = (_event, payload) => callback(payload)
     ipcRenderer.on('sush:claude-panel-event', listener)
     return () => ipcRenderer.removeListener('sush:claude-panel-event', listener)
-  },
-  // License / tiers (offline unlock codes)
-  licenseGet: () => ipcRenderer.invoke('sush:license-get'),
-  licenseRedeem: (payload) => ipcRenderer.invoke('sush:license-redeem', payload),
-  licenseClear: () => ipcRenderer.invoke('sush:license-clear'),
-  onLicenseChanged: (callback) => {
-    const listener = (_event, payload) => callback(payload)
-    ipcRenderer.on('sush:license-changed', listener)
-    return () => ipcRenderer.removeListener('sush:license-changed', listener)
   },
   // Battery / power source (auto power-saver)
   batteryStatus: () => ipcRenderer.invoke('sush:battery-status'),

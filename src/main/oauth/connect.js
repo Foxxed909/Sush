@@ -11,8 +11,7 @@ import { emitOauthEvent } from './events'
 // only) so Sush can act as your subscription. One registry, one flow; every
 // provider is just endpoints + quirks. All client ids are the public
 // installed-app registrations their own CLIs ship — public by design.
-// Graduated from Settings ▸ Experiments (2026-07): now a Plus+ feature,
-// gated at the connect-start IPC handler (`providerConnect`).
+// Graduated from Settings ▸ Experiments (2026-07); available to everyone.
 
 const PROVIDERS = {
   claude: {

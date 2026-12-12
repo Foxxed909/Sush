@@ -80,7 +80,6 @@ export class VoiceEngine {
       const res = await window.sush?.sttTranscribe?.({ audio: clip.base64, mime: clip.mime, seconds: clip.seconds })
       if (res?.ok && res.text) { this.commit(res.text); return }
       if (res?.error === 'no-key') this.on.onError?.('Add a Whisper key in Settings ▸ Voice to talk to Seducia.')
-      else if (res?.error === 'out-of-credits') this.on.onError?.('Out of Quiet Credits this month — they refill on the 1st.')
       else if (res?.error) this.on.onError?.(res.error)
       this.setState('idle')
     } catch (e) {

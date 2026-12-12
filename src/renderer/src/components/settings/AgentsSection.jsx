@@ -2,18 +2,16 @@ import React, { useEffect, useState } from 'react'
 import ProviderLogo from '../ProviderLogo'
 import { rgba } from '../../lib/ui'
 import { loadCustomAgents, addCustomAgent, removeCustomAgent, BUILTIN_AGENTS } from '../../lib/agents'
-import { Section, Row, Label, Hint, Segment, LockNote, Toggle, inputStyle } from './primitives'
+import { Section, Row, Label, Hint, Segment, Toggle, inputStyle } from './primitives'
 
 // Agents & Seducia — who does the thinking. The Seducia engine picker (one
 // control) merged into the agent catalog: they're the same concern, and a
 // whole nav section for three buttons was noise.
 
-export default function AgentsSection({ accent, ent, settings, set }) {
+export default function AgentsSection({ accent, settings, set }) {
   const [custom, setCustom] = useState(() => loadCustomAgents())
   const [form, setForm] = useState({ label: '', command: '', resumeCommand: '' })
   const [err, setErr] = useState('')
-
-  const locked = !ent.can('customAgents')
 
   // Gemini Thread: opt-in hook in the user's Gemini settings (see main).
   const [geminiThread, setGeminiThread] = useState({ enabled: null, busy: false, error: '' })
@@ -32,7 +30,6 @@ export default function AgentsSection({ accent, ent, settings, set }) {
   }
 
   const add = () => {
-    if (locked) return
     const r = addCustomAgent(form)
     if (!r.ok) { setErr(r.error); return }
     setErr('')
@@ -104,15 +101,7 @@ export default function AgentsSection({ accent, ent, settings, set }) {
             <button onClick={() => { removeCustomAgent(a.id); setCustom(loadCustomAgents()) }} title="Remove agent" style={{ background: 'none', border: 'none', color: 'var(--text-4)', cursor: 'pointer', fontSize: 13, lineHeight: 1, padding: '0 2px' }}>×</button>
           </div>
         ))}
-        {locked ? (
-          <div style={{ marginTop: custom.length ? 8 : 0 }}>
-            <LockNote accent={accent}>
-              Custom agents are a <strong style={{ color: accent }}>Plus</strong> feature.
-              Redeem a code under <strong style={{ color: accent }}>Plan</strong> to add your own CLIs.
-            </LockNote>
-          </div>
-        ) : (
-          <div style={{ borderRadius: 'var(--r-lg)', border: '1px solid rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.02)', padding: 12, marginTop: custom.length ? 8 : 0 }}>
+        <div style={{ borderRadius: 'var(--r-lg)', border: '1px solid rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.02)', padding: 12, marginTop: custom.length ? 8 : 0 }}>
             <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
               <input placeholder="Name (e.g. Aider)" value={form.label} onChange={e => setForm({ ...form, label: e.target.value })} style={{ ...inputStyle, flex: '0 0 160px' }} />
               <input className="sush-mono" placeholder="Command (e.g. aider)" value={form.command} onChange={e => setForm({ ...form, command: e.target.value })} style={inputStyle} />
@@ -128,8 +117,7 @@ export default function AgentsSection({ accent, ent, settings, set }) {
               </button>
             </div>
             {err && <div style={{ color: '#ff8aa0', fontSize: 11, fontWeight: 700, marginTop: 8 }}>{err}</div>}
-          </div>
-        )}
+        </div>
       </Row>
     </Section>
   )

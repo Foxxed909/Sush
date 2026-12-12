@@ -6,7 +6,7 @@ const RESET_TARGETS = [
   '.legacy-migrations',
   'sush-users.json',
   'sush-scrollback.json',
-  'sush-credits.json',
+  'sush-license.json',
   'sush-stt.json',
   'sush-tts.json',
   'sush-oauth.json',
@@ -20,7 +20,7 @@ function containedTarget(root, name) {
   return target
 }
 
-export function resetSushUserData({ userData, keepLicense = false, confirmation } = {}) {
+export function resetSushUserData({ userData, confirmation } = {}) {
   if (confirmation !== 'RESET SUSH') return { ok: false, error: 'Type RESET SUSH to confirm.' }
   const root = resolve(String(userData || ''))
   if (!userData || root === parse(root).root) return { ok: false, error: 'Refusing to reset an unsafe data path.' }
@@ -33,7 +33,7 @@ export function resetSushUserData({ userData, keepLicense = false, confirmation 
     }
   } catch {}
 
-  const targets = keepLicense ? RESET_TARGETS : [...RESET_TARGETS, 'sush-license.json']
+  const targets = RESET_TARGETS
   let removed = 0
   try {
     for (const name of targets) {
@@ -48,5 +48,5 @@ export function resetSushUserData({ userData, keepLicense = false, confirmation 
     return { ok: false, error: error?.message || 'Factory reset did not finish.', removed, identitiesRemoved }
   }
 
-  return { ok: true, removed, identitiesRemoved, keptLicense: !!keepLicense }
+  return { ok: true, removed, identitiesRemoved }
 }

@@ -5,7 +5,7 @@ import { CHANGELOG } from '../lib/changelog'
 
 // A full-page changelog, opened from the palette ("What's New"), Settings ▸
 // Plan, or automatically once after an update. Same standalone-page shape as
-// PlansPage — a header + a scroll, never a section buried in Settings.
+// Changelog page — a header + a scroll, never a section buried in Settings.
 
 const GROUPS = [
   { key: 'new', label: 'New', icon: 'sparkles', color: '#5fd3a8' },
