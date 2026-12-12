@@ -73,17 +73,17 @@ npm run usage       # tools/claude-usage.mjs — CLI usage probe
 Requires Node 22.12+. Packaging targets NSIS (Windows), dmg (macOS), and
 AppImage (Linux) via `electron-builder`.
 
-## Stable and Nightly builds
+## Builds
 
-`main` is the stable source; `sush-nightly` is the early-access source. Test
-changes on Nightly, then promote reviewed changes to `main`.
+`main` is the only source branch; work lands there through reviewed pull
+requests. The app has one interface, the Nightly shell.
 
-Build stable with `npm run package`, and Nightly with `npm run package:nightly`.
-Nightly uses a separate app ID, installer name and `Sush Nightly` user-data
-directory, so app-managed settings and identities are separate from stable.
-External CLI tools may still use their own shared settings or credentials.
-The GitHub Actions Nightly packaging workflow uploads platform artifacts;
-it does not publish a release or sign installers.
+`npm run package` builds the regular app. `npm run package:nightly` builds a
+side-by-side copy with a separate app ID, installer name and `Sush Nightly`
+user-data directory, so its settings and identities stay apart from the
+regular app's. External CLI tools may still share their own settings or
+credentials. The GitHub Actions Nightly packaging workflow uploads platform
+artifacts; it does not publish a release or sign installers.
 
 ## Documentation
 
