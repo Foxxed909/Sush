@@ -54,6 +54,19 @@ export default function PowerSection({ accent, settings, set, onChange }) {
       </Row>
 
       <Row>
+        <Label>Keep computer awake</Label>
+        <Toggle
+          accent={accent}
+          icon="activity"
+          on={settings.keepAwake === true}
+          onText="On — no system sleep while an agent is working"
+          offText="Off — the OS sleeps on its own schedule"
+          onClick={() => set('keepAwake', settings.keepAwake !== true)}
+        />
+        <Hint>While any agent session is working, Sush stops the computer from suspending. The display can still turn off. It lets go a minute after the last agent goes quiet. Off by default, since it keeps a laptop on battery awake.</Hint>
+      </Row>
+
+      <Row>
         <Label>Auto saver on low battery</Label>
         <Toggle
           accent={accent}

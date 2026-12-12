@@ -1,4 +1,4 @@
-import si from 'systeminformation'
+import { loadSi } from '../si'
 import { execFileSync } from 'child_process'
 import { ok, err, ansi } from './_helpers'
 
@@ -7,6 +7,7 @@ export const top5 = {
   description: 'Top 5 CPU and memory consuming processes',
   usage: 'top5',
   async run() {
+    const si = await loadSi()
     const procs = await si.processes()
     // systeminformation can return undefined cpu/mem/name on some platforms;
     // coerce to safe values so a single missing field can't throw out the command.
@@ -27,6 +28,7 @@ export const sysinfo = {
   description: 'Show system information',
   usage: 'sysinfo',
   async run() {
+    const si = await loadSi()
     const [os, cpu, mem, disk] = await Promise.all([si.osInfo(), si.cpu(), si.mem(), si.fsSize()])
     const totalDisk = (disk ?? []).reduce((a, d) => a + (d.size ?? 0), 0)
     const usedDisk = (disk ?? []).reduce((a, d) => a + (d.used ?? 0), 0)
