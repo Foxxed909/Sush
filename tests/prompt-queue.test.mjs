@@ -104,3 +104,54 @@ it('returns the matching agent PID and treats only missing processes as gone', (
   expect(processAlive(8, fail('ESRCH'))).toBe(false)
   expect(processAlive(null, () => true)).toBe(false)
 })
+
+it('rejects unrelated Node projects and script arguments even under the right shell', () => {
+  const session = { pid: 7, agentId: 'codex' }
+  const node = { pid: 8, parentPid: 7, name: 'node' }
+  for (const command of [
+    'node /projects/codex/index.js',
+    'node /projects/codex/bin/cli.js',
+    'node /projects/codex.js',
+    'node /projects/@openai/codex/index.js',
+    'node app.js --input /npm/@openai/codex/bin/codex.js'
+  ]) expect(findAgentProcess(session, [{ ...node, command }]), command).toBeNull()
+})
+
+it.each([
+  ['codex', 'C:\\Program Files\\npm\\node_modules\\@openai\\codex\\bin\\codex.js'],
+  ['claude', '/opt/node_modules/@anthropic-ai/claude-code/cli.js'],
+  ['gemini', '/opt/node_modules/@google/gemini-cli/dist/index.js'],
+  ['opencode', '/opt/node_modules/opencode-ai/bin/opencode']
+])('recognizes the %s package entry point in split process arguments', (agentId, script) => {
+  const node = { pid: 8, parentPid: 7, name: 'node.exe', command: 'node.exe', params: '"' + script + '" --resume' }
+  expect(findAgentProcess({ pid: 7, agentId }, [node])).toBe(8)
+})
+
+it('keeps queued text for manual recovery on restart and ignores the old readiness reply', async () => {
+  const { tab, queue, ready, send, hold } = setup()
+  tab.status = 'running'
+  tab.unsent = ['earlier']
+  const probe = Promise.withResolvers()
+  ready.mockReturnValue(probe.promise)
+  queue.enqueue(tab, 'first')
+  queue.enqueue(tab, 'second', false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(queue.restartDrafts(tab)).toEqual(['earlier', 'first', 'second'])
+  probe.resolve(true)
+  await vi.advanceTimersByTimeAsync(21000)
+  expect(send).not.toHaveBeenCalled()
+  expect(hold).not.toHaveBeenCalled()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('only recovers the unsent remainder of a partially drained queue', async () => {
+  const { tab, queue, ready, send } = setup()
+  tab.status = 'running'
+  ready.mockResolvedValue(true)
+  queue.enqueue(tab, 'sent')
+  queue.enqueue(tab, 'pending')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(queue.restartDrafts(tab)).toEqual(['pending'])
+  expect(queue.restartDrafts(tab)).toEqual([])
+})
