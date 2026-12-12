@@ -22,7 +22,7 @@ Nothing listed here has been deleted. Delete remote branches yourself once you a
 | `nightly/context-density-v3`, `nightly/context-model-controls-v2` | Configurable terminal line height (Settings ▸ Terminal) and a cross-platform monospace fallback stack (`lib/terminalPrefs.js`) | Main hard-coded line height to 1.4. Its default font was `'Cascadia Code'` alone, so macOS and Linux fell back to the browser's default font. |
 | `claude/app-improvement-review-kpfpfd` | 33 unit tests: Seducia intent parsing, shell parser, alias suggestions, agent catalog | They exposed a live bug: "tell codex …", "focus codex" and voice equivalents resolved to Claude, and "grok" to Gemini (monogram prefix match). Fixed in `lib/seducia.js`. |
 
-Everything else on those branches is either already in main (often reworked) or was retired on purpose (see `docs/archive/GRAVEYARD.md`). That covers Sush Air, MissionControl, SessionRail, SmartCommandBar, TitleBar and the old StatusBar, all replaced by the T3 shell. The other Nightly tail commits (branch/changes chip, Context chip, project Open action) were superseded by `ShellHeader`'s Git menu and the right panel.
+Everything else on those branches is either already in main (often reworked) or was retired on purpose. The standalone terminal now lives in [term/](../term/README.md). The T3 shell replaced MissionControl, SessionRail, SmartCommandBar, TitleBar and the old StatusBar. The other Nightly tail commits (branch/changes chip, Context chip, project Open action) were superseded by `ShellHeader`'s Git menu and the right panel.
 
 ## Safe to delete
 

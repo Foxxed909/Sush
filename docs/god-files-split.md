@@ -7,7 +7,7 @@ Two modules own too much surface area. Do **not** rewrite them blind; split behi
 | `src/renderer/src/App.jsx` | ~2500+ | Layout, palette actions, modals, grid, keymap |
 | `src/main/ipc.js` | ~2200+ | PTY, commands, tray, file IO, accounts, oauth |
 
-REVIEW.md §1 and §2.1 already proved size causes real bugs (abort controller collision).
+Keep a set of cancellation controllers per tab. Two commands can run on one tab, and finishing one must leave the other cancellable.
 
 ## App.jsx extraction order
 
@@ -32,15 +32,3 @@ Prefer domain modules already started under `src/main/`:
 - [ ] `npm test` green
 - [ ] Headless smoke (xvfb) main window mounts
 - [ ] One commit per extracted domain — easy revert
-
-## Phase 1 leftover (wire when splitting ipc)
-
-```js
-import { ..., getPoolStats } from './accounts'
-
-ipcMain.handle('sush:accounts-pool-stats', requireUser((user, { provider }) =>
-  getPoolStats(user.id, provider)
-))
-```
-
-Preload already exposes `accountsPoolStats`. UsageBar falls back to `accountsList` until this is registered.

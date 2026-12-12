@@ -102,12 +102,8 @@ Settings ▸ Plan, or run `unlock SUSH-...` in any session.
 | [`docs/SUSH_GUIDE.md`](docs/SUSH_GUIDE.md) | The master use case, tips & tricks, honest pros/cons |
 | [`PRODUCT.md`](PRODUCT.md) | Users, purpose, brand personality, design principles |
 | [`DESIGN.md`](DESIGN.md) | The visual system — color, type, spacing, motion, components |
-| [`docs/archive/THEME.md`](docs/archive/THEME.md) | Theme palette rules |
 | [`PUBLIC.md`](PUBLIC.md) | User-facing "What's New" — the latest release highlights |
 | [`docs/learning.md`](docs/learning.md) | Engineering lessons carried across cycles |
-| [`docs/archive/GRAVEYARD.md`](docs/archive/GRAVEYARD.md) | Retired features and why — and what has risen |
-| [`docs/archive/REVIEW.md`](docs/archive/REVIEW.md) | 2026-07-24 codebase review: bugs found, what was left alone |
-| [`docs/archive/continue.md`](docs/archive/continue.md) | Claude/agent handoff: Quiet Nights state, architecture constraints, roadmap, testing and next steps |
 | [`docs/BRANCHES.md`](docs/BRANCHES.md) | Branch audit: what was merged, salvaged, and is safe to delete |
 | [`docs/DESIGN_CRITIQUE.md`](docs/DESIGN_CRITIQUE.md) | Design and motion critique: what was fixed, what is proposed |
 | [`docs/REVIEW-2026-10-01.md`](docs/REVIEW-2026-10-01.md) | October reliability review and open product risks |
