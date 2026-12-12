@@ -18,7 +18,9 @@ function matchesAgent(p, target) {
   // the executable. Only consider the script, never later user arguments.
   const command = [p.command, p.params].filter(Boolean).join(' ').trim().toLowerCase().replace(/\\/g, '/')
   const args = command.replace(/^(?:"[^"]*"|'[^']*'|\S+)\s+/, '')
-  const script = args.match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/)?.slice(1).find(Boolean)
+  // Skip runtime options such as --no-warnings or --max-old-space-size=N
+  // that come before the script.
+  const script = args.replace(/^(?:-\S*\s+)+/, '').match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/)?.slice(1).find(Boolean)
   return !!script && script.endsWith(entry)
 }
 

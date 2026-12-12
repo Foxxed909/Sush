@@ -155,3 +155,11 @@ it('only recovers the unsent remainder of a partially drained queue', async () =
   expect(queue.restartDrafts(tab)).toEqual(['pending'])
   expect(queue.restartDrafts(tab)).toEqual([])
 })
+
+it('agent match skips runtime options before the package entry point', () => {
+  const session = { agentId: 'codex', pid: 7 }
+  const proc = command => [{ pid: 8, parentPid: 7, name: 'node', command }]
+  expect(findAgentProcess(session, proc('/usr/bin/node --no-warnings /usr/lib/node_modules/@openai/codex/bin/codex.js'))).toBe(8)
+  expect(findAgentProcess(session, proc('/usr/bin/node --max-old-space-size=8192 /usr/lib/node_modules/@openai/codex/bin/codex.js --model x'))).toBe(8)
+  expect(findAgentProcess(session, proc('/usr/bin/node --no-warnings /projects/codex/index.js'))).toBeNull()
+})
