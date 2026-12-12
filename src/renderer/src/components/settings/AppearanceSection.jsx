@@ -191,17 +191,6 @@ export default function AppearanceSection({ accent, settings, set }) {
   return (
     <Section id="Appearance" icon="palette" label="Appearance" accent={accent}>
       <Row>
-        <Label>Interface channel</Label>
-        <Segment
-          accent={accent}
-          value={settings.uiChannel === 'stable' ? 'stable' : 'nightly'}
-          options={[['nightly', 'Nightly'], ['stable', 'Stable']]}
-          onChange={(v) => set('uiChannel', v)}
-        />
-        <Hint>Nightly has Chat, Code, Thread, Agents and the 3D Office, and gets new features first. Stable is the calmer, proven layout. Switching never restarts a session.</Hint>
-      </Row>
-
-      <Row>
         <Label>Theme</Label>
         <div className="st-swatches" role="radiogroup" aria-label="Theme">
           {Object.values(allThemes()).map(t => {
@@ -256,17 +245,6 @@ export default function AppearanceSection({ accent, settings, set }) {
       )}
 
       <InterfaceRows settings={settings} set={set} />
-
-      <Row>
-        <Label>Window controls (Stable shell)</Label>
-        <Segment
-          accent={accent}
-          value={settings.trafficLightSide === 'left' ? 'left' : 'right'}
-          options={[['right', 'Right (Windows)'], ['left', 'Left (macOS)']]}
-          onChange={(v) => set('trafficLightSide', v)}
-        />
-        <Hint>Nightly always uses macOS traffic lights at the top left. This choice applies to the Stable shell.</Hint>
-      </Row>
 
       <Row>
         <Label>Window opacity</Label>
