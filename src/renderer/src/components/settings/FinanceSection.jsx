@@ -96,6 +96,7 @@ export default function FinanceSection() {
       <Row>
         <div className="fin-head">
           <Label>This month</Label>
+          <button className="fin-btn is-quiet" onClick={() => window.dispatchEvent(new CustomEvent('sush:open-finance'))}>Open dashboard</button>
           <button className="fin-btn is-quiet" onClick={load} disabled={busy}>
             {busy ? 'Reading transcripts…' : updatedAt ? `Updated ${new Date(updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Refresh` : 'Refresh'}
           </button>

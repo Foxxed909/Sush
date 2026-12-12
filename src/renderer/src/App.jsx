@@ -83,6 +83,7 @@ const surfaceLoaders = {
   ProfileViewer: () => import('./components/ProfileViewer'),
   PlansPage: () => import('./components/PlansPage'),
   ChangelogPage: () => import('./components/ChangelogPage'),
+  FinancePage: () => import('./components/FinancePage'),
   NightlyOverview: () => import('./components/NightlyOverview'),
   SushOffice: () => import('./components/office/SushOffice'),
   Seducia: () => import('./components/Seducia'),
@@ -99,6 +100,7 @@ const UserManager = lazySurface(surfaceLoaders.UserManager)
 const ProfileViewer = lazySurface(surfaceLoaders.ProfileViewer)
 const PlansPage = lazySurface(surfaceLoaders.PlansPage)
 const ChangelogPage = lazySurface(surfaceLoaders.ChangelogPage)
+const FinancePage = lazySurface(surfaceLoaders.FinancePage)
 const NightlyOverview = lazySurface(surfaceLoaders.NightlyOverview)
 const SushOffice = lazySurface(surfaceLoaders.SushOffice)
 const SeduciaChat = lazySurface(surfaceLoaders.Seducia)
@@ -404,16 +406,20 @@ export default function App() {
   const [showProfile, setShowProfile] = useState(false)
   const [showPlans, setShowPlans] = useState(false)   // standalone pricing page
   const [showChangelog, setShowChangelog] = useState(false)
+  const [showFinance, setShowFinance] = useState(false)   // Sush Finance dashboard
 
   // Any surface can open the Plans / Changelog pages (Settings, palette, hints).
   useEffect(() => {
     const openPlans = () => setShowPlans(true)
     const openChangelog = () => setShowChangelog(true)
+    const openFinance = () => setShowFinance(true)
     window.addEventListener('sush:open-plans', openPlans)
     window.addEventListener('sush:open-changelog', openChangelog)
+    window.addEventListener('sush:open-finance', openFinance)
     return () => {
       window.removeEventListener('sush:open-plans', openPlans)
       window.removeEventListener('sush:open-changelog', openChangelog)
+      window.removeEventListener('sush:open-finance', openFinance)
     }
   }, [])
 
@@ -471,7 +477,7 @@ export default function App() {
   const [sleeping, setSleeping] = useState(false)
   const blockingShortcutSurface = Boolean(
     showProfiles || showSettings || showLauncher || showPalette || showShortcuts ||
-    showUserManager || showProfile || showPlans || showChangelog ||
+    showUserManager || showProfile || showPlans || showChangelog || showFinance ||
     showHunt || handoffSource || showSushrc || splash || sleeping
   )
   // Lazy boot: restored tabs are rail entries only until first viewed — their
@@ -2130,7 +2136,7 @@ export default function App() {
     if (action === 'new-session') setShowLauncher(true)
     else if (action === 'open-seducia') { setSeduciaOpen(true) }
     else if (action === 'settings') { setSettingsPage(null); setShowSettings(true) }
-    else if (action === 'finance') { setSettingsPage('Finance'); setShowSettings(true) }
+    else if (action === 'finance') setShowFinance(true)
     else if (action === 'toggle-panel') setRightOpen(prev => !prev)
     else if (action === 'pane-right') { setPaneDock('right'); setRightOpen(true) }
     else if (action === 'pane-bottom') { setPaneDock('bottom'); setRightOpen(true) }
@@ -3023,6 +3029,10 @@ export default function App() {
 
       {showChangelog && (
         <ChangelogPage accent={accent} onDismiss={() => setShowChangelog(false)} />
+      )}
+
+      {showFinance && (
+        <FinancePage accent={accent} onDismiss={() => setShowFinance(false)} />
       )}
 
       <Presence show={showSettings}>
