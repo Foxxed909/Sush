@@ -42,6 +42,7 @@ export function Hint({ children, warn }) {
 // can never disagree about a section.
 export const SECTION_DESCRIPTIONS = {
   Profile: 'Release notes and your settings backup.',
+  Tools: 'MCP servers your agents load, kept in each agent’s own config.',
   Accounts: 'CLI logins Sush can rotate between when one hits its limit.',
   'Usage & Guard': 'Track usage and stop agents before they hit a limit.',
   Finance: "What your agents' work is worth at API rates, against what your plans cost.",

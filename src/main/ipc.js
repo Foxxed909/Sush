@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkS
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'path'
 import { promisify } from 'util'
 import { createOsc7Parser } from './osc7'
+import { cmdShimUnsafeArg, mcpAddArgs, mcpRemoveArgs, readMcpServers } from './mcp-config'
 
 const execFileAsync = promisify(execFile)
 import { spawnPty } from './shell/spawn'
@@ -335,6 +336,36 @@ async function runCliEngineWithAccounts(engine, opts, policy = 'ask') {
   }
   const alt = peekNextAccount(user.id, engine)
   return alt ? { ...first, canSwitch: { provider: engine, slotId: alt.id, label: alt.label } } : first
+}
+
+// Spawn a CLI with a hard timeout, keeping only the tail of its output.
+// Resolves { error } if it cannot start, { timedOut } on timeout, else { code, out }.
+function runBounded(bin, argv, env, timeoutMs, maxBuf) {
+  const { file, args } = shimSpawnSpec(bin, argv)
+  return new Promise(resolve => {
+    let stdout = ''
+    let stderr = ''
+    let settled = false
+    let child
+    let timer = null
+    const done = (result) => {
+      if (settled) return
+      settled = true
+      if (timer) clearTimeout(timer)
+      try { child?.kill() } catch {}
+      resolve(result)
+    }
+    try {
+      child = spawn(file, args, { windowsHide: true, env: { ...process.env, ...env } })
+    } catch (e) {
+      return done({ error: e.message })
+    }
+    timer = setTimeout(() => done({ timedOut: true }), timeoutMs)
+    child.stdout.on('data', d => { stdout = (stdout + d).slice(-maxBuf) })
+    child.stderr.on('data', d => { stderr = (stderr + d).slice(-maxBuf) })
+    child.on('error', e => done({ error: e.message }))
+    child.on('close', code => done({ code, out: `${stdout}\n${stderr}` }))
+  })
 }
 
 function firstUsefulLine(text) {
@@ -1976,6 +2007,34 @@ export function registerIpcHandlers(win) {
       disk
     }
   })
+
+  // ── MCP servers (Settings > Tools) ───────────────────────────────────────
+  // Read from each CLI's own config for the active user; changed only by
+  // running that CLI's `mcp add` / `mcp remove`.
+  const MCP_PROVIDERS = ['claude', 'codex']
+  ipcMain.handle('sush:mcp-list', () => {
+    const out = {}
+    for (const provider of MCP_PROVIDERS) {
+      const env = { ...process.env, ...activeUserEnv({ provider }) }
+      out[provider] = { installed: !!resolveExecutable(provider), servers: readMcpServers(provider, env) }
+    }
+    return { ok: true, providers: out }
+  })
+  const runMcp = async (provider, argv) => {
+    if (!MCP_PROVIDERS.includes(provider) || !argv) return { ok: false, error: 'Invalid server' }
+    const bin = resolveExecutable(provider)
+    if (!bin) return { ok: false, error: `${provider === 'claude' ? 'Claude Code' : 'Codex'} is not installed` }
+    // npm installs these CLIs on Windows as .cmd shims, which run through
+    // cmd.exe: it would read & | < > ^ % ! ( ) " in an argument as its own
+    // syntax, split the command and run the rest. Refuse rather than guess.
+    const unsafe = process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin) ? cmdShimUnsafeArg(argv) : null
+    if (unsafe) return { ok: false, error: `On Windows this CLI runs through cmd.exe, which would misread "${unsafe}". Add this server from a terminal instead.` }
+    const { error, timedOut, code, out } = await runBounded(bin, argv, activeUserEnv({ provider }), 30000, 4000)
+    if (error || timedOut || code !== 0) return { ok: false, error: error || (timedOut ? 'The CLI did not answer within 30s' : String(out || '').trim().slice(-400) || `Exited with ${code}`) }
+    return { ok: true }
+  }
+  ipcMain.handle('sush:mcp-add', (_event, { provider, server } = {}) => runMcp(provider, mcpAddArgs(provider, server || {})))
+  ipcMain.handle('sush:mcp-remove', (_event, { provider, name } = {}) => runMcp(provider, mcpRemoveArgs(provider, name)))
 
   // ── Usage snapshot (the Usage settings panel) ─────────────────────────────
   // Cheap, spawn-free aggregate the Usage panel polls on a timer: per-CLI
