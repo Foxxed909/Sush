@@ -9,7 +9,8 @@ export const MAX_DIFF_CHARS = 80_000
 
 export function safeRelativePath(path) {
   if (typeof path !== 'string') return null
-  const p = path.replace(/\\/g, '/')
+  // On POSIX a backslash is part of the filename Git reported.
+  const p = process.platform === 'win32' ? path.replace(/\\/g, '/') : path
   if (!p || p.length > 1024 || p.includes('\0')) return null
   if (p.startsWith('/') || /^[a-zA-Z]:/.test(p)) return null       // absolute
   if (p.startsWith('-')) return null                                 // option-shaped

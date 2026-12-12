@@ -117,7 +117,7 @@ describe('git porcelain parsing', () => {
     expect(parseGitPorcelainZ(output)).toEqual([
       { status: 'M', rawStatus: ' M', path: 'file with spaces.txt' },
       { status: '??', rawStatus: '??', path: 'quote"and-newline\n.txt' },
-      { status: 'R', rawStatus: 'R ', path: 'renamed target.txt' }
+      { status: 'R', rawStatus: 'R ', path: 'renamed target.txt', renameFrom: 'old name.txt' }
     ])
   })
 })
