@@ -17,10 +17,6 @@ export function unregisterTerminal(tabId, term) {
   if (terminals.get(tabId) === term) terminals.delete(tabId)
 }
 
-export function hasTerminal(tabId) {
-  return terminals.has(tabId)
-}
-
 // Paste `text` as one block, then press Enter shortly after so the TUI has
 // consumed the paste first. Returns false when the terminal isn't mounted
 // (caller falls back to raw input).

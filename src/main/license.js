@@ -111,8 +111,6 @@ export function clearLicense() {
 export function tierOf() { return getLicense().tier }
 export function featuresOf(tier = getLicense().tier) { return TIER_FEATURES[tier] || TIER_FEATURES.free }
 export function can(feature) { return !!featuresOf()[feature] }
-export function limitOf(feature) { return featuresOf()[feature] }
-
 // What the renderer is allowed to see: the active tier, its resolved features,
 // and the whole tier table (so the Plan screen can show what each unlocks).
 export function licensePublic() {

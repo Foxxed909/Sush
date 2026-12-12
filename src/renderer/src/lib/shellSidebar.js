@@ -74,15 +74,6 @@ export function sidebarSections(tabs = [], {
   return out
 }
 
-export function projectOptions(tabs = []) {
-  const seen = new Map()
-  for (const tab of tabs) {
-    const key = workspaceKey(tab)
-    if (key && !seen.has(key)) seen.set(key, { key, label: workspaceLabel(tab), cwd: tab.workspaceCwd || tab.cwd || '' })
-  }
-  return [{ key: 'all', label: 'All projects' }, ...seen.values()]
-}
-
 // Directory → sessions tree for the sidebar. Pinned threads stay on a flat
 // shelf above the tree, settled ones below it; everything else is grouped by
 // project root. Projects keep first-seen order so headers never move under
