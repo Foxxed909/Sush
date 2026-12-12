@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -101,13 +101,35 @@ it('probes only after boot dispatch, shares concurrent snapshots and rejects a s
   vi.advanceTimersByTime(8000)
   expect(write).toHaveBeenCalledWith('opencode\r')
   vi.advanceTimersByTime(1500)
-  const snapshot = { list: [{ pid: 234, parentPid: 123, name: 'opencode' }] }
+  // An exited child's PID, so the alive check falls through to a fresh probe.
+  const exitedPid = spawnSync(process.execPath, ['-e', '']).pid
+  const snapshot = { list: [{ pid: exitedPid, parentPid: 123, name: 'opencode' }] }
   processes.mockResolvedValue(snapshot)
   expect(await Promise.all([ready(), ready()])).toEqual([true, true])
   expect(processes).toHaveBeenCalledTimes(1)
   const pending = ready()
   proc.exit()
   expect(await pending).toBe(false)
+  call('close-tab', { tabId })
+})
+
+it('reuses a confirmed agent while its process lives and probes again once it exits', async () => {
+  const tabId = 'agent-boot'
+  const ready = () => call('agent-running', { tabId })
+  processes.mockReset()
+  await call('pty-start', { tabId, cwd: dir, agentId: 'opencode', bootCommand: 'opencode' })
+  vi.advanceTimersByTime(9500)
+  // This test process stands in for a live agent.
+  processes.mockResolvedValue({ list: [{ pid: process.pid, parentPid: 123, name: 'opencode' }] })
+  expect(await ready()).toBe(true)
+  expect(await ready()).toBe(true)
+  expect(await ready()).toBe(true)
+  expect(processes).toHaveBeenCalledTimes(1)
+  // The agent quit back to the shell: a later CLI must be found again.
+  processes.mockResolvedValue({ list: [] })
+  const { processAlive } = await import('../src/main/agent-process.js')
+  expect(processAlive(spawnSync(process.execPath, ['-e', '']).pid)).toBe(false)
+  proc.exit()
   call('close-tab', { tabId })
 })
 

@@ -1,4 +1,4 @@
-import { hasAgentProcess } from './agent-process'
+import { findAgentProcess, processAlive } from './agent-process'
 import { createPtyLaunchGate } from './pty-launch-gate'
 import { createPtyOutputBatcher } from './pty-output-batcher'
 import { ipcMain, app, clipboard, Tray, Menu, nativeImage, powerMonitor } from 'electron'
@@ -1464,9 +1464,15 @@ export function registerIpcHandlers(win) {
   ipcMain.handle('sush:agent-running', async (event, { tabId }) => {
     const session = ptySessions.get(tabId)
     if (!session?.bootCommand || Date.now() - session.bootSentAt < 1500) return false
+    // A full process list can take seconds on Windows. Once the agent is
+    // found, later sends only check that the same process is still alive.
+    if (processAlive(session.agentPid)) return true
+    session.agentPid = null
     processList ??= si.processes().finally(() => { processList = null })
     const { list } = await processList
-    return ptySessions.get(tabId) === session && hasAgentProcess(session, list)
+    if (ptySessions.get(tabId) !== session) return false
+    session.agentPid = findAgentProcess(session, list)
+    return session.agentPid !== null
   })
 
   ipcMain.on('sush:pty-input', (event, { tabId, data }) => {

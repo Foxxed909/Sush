@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPromptQueue } from '../src/renderer/src/lib/promptQueue.js'
-import { hasAgentProcess } from '../src/main/agent-process.js'
+import { findAgentProcess, hasAgentProcess, processAlive } from '../src/main/agent-process.js'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -92,4 +92,15 @@ it('requires an explicit true and retains the whole queue if delivery fails', as
   await vi.advanceTimersByTimeAsync(800)
   expect(hold).toHaveBeenCalledWith('a', ['keep', 'both'])
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('returns the matching agent PID and treats only missing processes as gone', () => {
+  const session = { agentId: 'claude', pid: 7 }
+  expect(findAgentProcess(session, [{ pid: 8, parentPid: 7, name: 'claude.exe' }])).toBe(8)
+  expect(findAgentProcess(session, [{ pid: 8, parentPid: 99, name: 'claude.exe' }])).toBeNull()
+  const fail = code => () => { throw Object.assign(new Error(code), { code }) }
+  expect(processAlive(8, () => true)).toBe(true)
+  expect(processAlive(8, fail('EPERM'))).toBe(true)
+  expect(processAlive(8, fail('ESRCH'))).toBe(false)
+  expect(processAlive(null, () => true)).toBe(false)
 })

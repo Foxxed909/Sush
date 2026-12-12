@@ -102,3 +102,11 @@ it('leaves a recreated source staged if the rename was replaced after the panel 
   expect(git('diff', '--cached', '--name-only')).toBe('before\n')
   expect(git('show', ':before')).toBe('replacement\n')
 })
+
+it('reports a folder outside any checkout as not a repository, without an error', async ({ onTestFinished }) => {
+  const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), 'sush no repo ')))
+  onTestFinished(() => rmSync(cwd, { recursive: true, force: true }))
+  // GIT_CEILING_DIRECTORIES stops discovery at the temp folder's parent.
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: join(cwd, '..'), LANG: 'de_DE.UTF-8' }
+  expect(await readChanges({ cwd, env })).toEqual({ repo: false, dir: cwd, files: [] })
+})
