@@ -4,7 +4,15 @@ import React, { useEffect, useState } from 'react'
 // glyphs appear when the pointer is over the group (as on a Mac); when the
 // window loses focus the lights go grey, which is how a Mac tells you which
 // window has the keyboard. Wired to the same windowControl IPC as before.
+const nativeLights = typeof window !== 'undefined' && window.sush?.platform === 'darwin'
+
 export default function TrafficLights({ className = '' }) {
+  // On a Mac the window has the real ones; keep their space.
+  if (nativeLights) return <div className={`mac-lights is-native ${className}`} aria-hidden />
+  return <DrawnLights className={className} />
+}
+
+function DrawnLights({ className }) {
   const [focused, setFocused] = useState(() => (typeof document === 'undefined' ? true : document.hasFocus()))
   useEffect(() => {
     const on = () => setFocused(true)
