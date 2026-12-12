@@ -101,11 +101,13 @@ export class ScrollbackStore {
     if (this.saved.size > MAX_SAVED) this.saved.delete(this.saved.keys().next().value)
   }
 
-  persist(tabId) {
+  persist(tabId, { keepOpen = false } = {}) {
     const entry = this.live.get(tabId)
-    this.live.delete(tabId)
+    if (!keepOpen) this.live.delete(tabId)
     if (!entry || !entry.persist || !entry.key || !entry.text.trim()) return
     this._remember(entry.key, entry.text)
+    // A later close must not overwrite a newer session sharing this key.
+    if (keepOpen) entry.persist = false
     this._scheduleWrite()
   }
 

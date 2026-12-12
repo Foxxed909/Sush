@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { isMultiline, pasteAndSubmit, registerTerminal, unregisterTerminal } from '../src/renderer/src/lib/terminalRegistry.js'
+import { isComposerPaste, isMultiline, pasteAndSubmit, registerTerminal, unregisterTerminal } from '../src/renderer/src/lib/terminalRegistry.js'
 
 describe('composer paste', () => {
   it('detects multi-line text but ignores a trailing newline', () => {
@@ -22,6 +22,18 @@ describe('composer paste', () => {
     later[0]()
     expect(enter).toHaveBeenCalledTimes(1)
     unregisterTerminal('t1', term)
+  })
+
+  it('scopes a queued composer paste to its own terminal and restores normal broadcast afterward', () => {
+    const sibling = {}
+    const term = { paste() {
+      expect(isComposerPaste(term)).toBe(true)
+      expect(isComposerPaste(sibling)).toBe(false)
+    } }
+    registerTerminal('target', term)
+    pasteAndSubmit('target', 'a\nb', vi.fn(), { schedule: () => {} })
+    expect(isComposerPaste(term)).toBe(false)
+    unregisterTerminal('target', term)
   })
 
   it('reports false when no terminal is mounted so the caller can fall back', () => {

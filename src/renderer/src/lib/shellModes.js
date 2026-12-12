@@ -28,6 +28,11 @@ export function activeShellMode(view, shellMode) {
   return normalizeShellMode(shellMode)
 }
 
+// An explicit session jump must reveal the destination behind Chat or Office.
+export function sessionJumpMode(mode) {
+  return mode === 'chat' || mode === 'office' ? 'code' : mode
+}
+
 // Providers whose sessions Sush can bind to their own structured log.
 export const THREAD_AGENTS = new Set(['claude', 'codex', 'gemini'])
 

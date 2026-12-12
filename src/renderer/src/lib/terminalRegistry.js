@@ -7,6 +7,13 @@
 // markers when (and only when) the running program asked for them, and
 // converts newlines the way a terminal should.
 const terminals = new Map()
+const composerPastes = new WeakSet()
+
+// xterm emits onData synchronously during paste. Composer submissions are
+// addressed to one agent, unlike interactive keyboard and clipboard input.
+export function isComposerPaste(term) {
+  return composerPastes.has(term)
+}
 
 export function registerTerminal(tabId, term) {
   if (tabId && term) terminals.set(tabId, term)
@@ -23,7 +30,8 @@ export function unregisterTerminal(tabId, term) {
 export function pasteAndSubmit(tabId, text, sendEnter, { delayMs = 40, schedule = setTimeout } = {}) {
   const term = terminals.get(tabId)
   if (!term || typeof term.paste !== 'function') return false
-  term.paste(String(text))
+  composerPastes.add(term)
+  try { term.paste(String(text)) } finally { composerPastes.delete(term) }
   // The original terminal may have closed or been replaced before the timer.
   schedule(() => { if (terminals.get(tabId) === term) sendEnter?.() }, delayMs)
   return true

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { setShellChords } from '../lib/keymap'
 import { canHandleGlobalShortcut } from '../lib/shortcutGuard'
 import {
-  activeShellMode, modeFromShortcut, normalizeChannel, normalizeShellMode, terminalPlacement, threadCentered
+  activeShellMode, modeFromShortcut, normalizeChannel, normalizeShellMode, sessionJumpMode, terminalPlacement, threadCentered
 } from '../lib/shellModes'
 
 const SHELL_MODE_KEY = 'sush-shell-mode'
@@ -36,9 +36,11 @@ export function useNightlyShell({ settings, setSettings, view, setView, tabs, ta
   // Picking a thread shows it, so leave the covering Chat/Office modes.
   const leaveCoveringMode = useCallback(() => {
     setShellModeState(mode => {
-      if (mode !== 'chat' && mode !== 'office') return mode
-      try { localStorage.setItem(SHELL_MODE_KEY, 'code') } catch {}
-      return 'code'
+      const next = sessionJumpMode(mode)
+      if (next !== mode) {
+        try { localStorage.setItem(SHELL_MODE_KEY, next) } catch {}
+      }
+      return next
     })
   }, [])
   const toggleDrawer = useCallback(() => {

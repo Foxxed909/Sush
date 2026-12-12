@@ -24,3 +24,24 @@ export function countersAfterTabs(tabs = []) {
     group: nextValue(tabs, 'groupId', 'grp-')
   }
 }
+
+// Reserve every saved ID before assigning IDs to legacy or duplicate rows.
+// In particular a missing ID in row one must not steal a later tab's PTY.
+export function restoreTabIds(items) {
+  const ids = items.map(item => {
+    const id = item?.id
+    return typeof id === 'string' && /^tab-[1-9]\d{0,14}$/.test(id) ? id : null
+  })
+  const used = new Set()
+  let next = 1
+  const reserved = new Set(ids)
+  return items.map((item, i) => {
+    const id = ids[i]
+    if (id && !used.has(id)) {
+      used.add(id)
+      return item
+    }
+    while (reserved.has(`tab-${next}`)) next++
+    return { ...item, id: `tab-${next++}` }
+  })
+}

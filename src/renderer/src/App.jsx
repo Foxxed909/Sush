@@ -23,9 +23,11 @@ import { useAgentActivity } from './hooks/useAgentActivity'
 import { useBattery } from './hooks/useBattery'
 import { useOnline } from './hooks/useOnline'
 import { STATES, stripAnsi } from './lib/agentActivity'
-import { agentFailedToStart, isMultiline, pasteAndSubmit, terminalTail } from './lib/terminalRegistry'
+import { createPromptQueue } from './lib/promptQueue'
+import { isMultiline, pasteAndSubmit } from './lib/terminalRegistry'
 import { attentionItems, attentionTitle, newlyNeedingAttention } from './lib/attention'
 import { playChime } from './lib/chime'
+import { createWorktreeCleanup } from './lib/worktreeCleanup'
 import { normalizePathKey, workspaceKey, workspaceLabel } from './lib/workspaces'
 import { useAutoAlias } from './hooks/useAutoAlias'
 import { useSplitView } from './hooks/useSplitView'
@@ -34,7 +36,8 @@ import { recordCommand } from './lib/commandFrequency'
 import { perfModeOf, withPerfMode, isFeather, withFeather } from './lib/power'
 import { cliComplete } from './lib/ai'
 import { buildDigestMarkdown, digestSummaryPrompt } from './lib/digest'
-import { countersAfterTabs } from './lib/sessionIds'
+import { countersAfterTabs, restoreTabIds } from './lib/sessionIds'
+import { findSessionByCwd, savedTab } from './lib/sessionTabs'
 import { canHandleGlobalShortcut } from './lib/shortcutGuard'
 import { isSensitiveCommand } from './lib/commandPrivacy'
 import { downloadText, stampedFileName } from './lib/download'
@@ -190,28 +193,9 @@ function tabKey(tab) {
     return `${profileId}:${shell}:new:${unique}`
   }
   const base = `${profileId}:${shell}:${cwd}`
-  // Tagged sessions (agent launches / explicit swarms) stay unique so identical
-  // shells in the same directory are never collapsed by dedupe.
+  // Tags distinguish saved scrollback for agents sharing a checkout.
   return tab.tag ? `${base}:${tab.tag}` : base
 }
-
-function dedupeTabs(tabs) {
-  const seen = new Set()
-  return tabs.filter(tab => {
-    const key = tabKey(tab)
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-}
-
-function matchesWorkspace(tab, cwd, options = {}) {
-  if (!cwd || normalizePathKey(tab.cwd) !== normalizePathKey(cwd)) return false
-  if (options.shell && tab.shell !== options.shell) return false
-  if (options.profileId && tab.profileId !== options.profileId) return false
-  return true
-}
-
 
 function makeTab(profile, options = {}) {
   const cwd = options.cwd ?? null
@@ -315,9 +299,10 @@ function loadSessionLayout(profiles) {
     // of a full swarm on restart (first at 12, then again at 16 once Max sold
     // a 25-session grid). Restored tabs are lazy-booted, so a big layout is
     // cheap until tiles are actually viewed.
-    const tabs = dedupeTabs(saved.tabs.slice(0, MAX_SESSIONS).map(item => {
+    const tabs = restoreTabIds(saved.tabs.slice(0, MAX_SESSIONS)).map(item => {
       const profile = profiles.find(p => p.id === item.profileId) ?? profiles[0]
       return makeTab(profile, {
+        id: item.id,
         label: item.label,
         profileId: item.profileId,
         profileLabel: item.profileLabel,
@@ -339,14 +324,15 @@ function loadSessionLayout(profiles) {
         startedAt: item.startedAt,
         lastActiveAt: item.lastActiveAt
       })
-    }))
+    })
     const counters = countersAfterTabs(tabs)
     nextTabId = Math.max(nextTabId, counters.tab)
     nextSessionTag = Math.max(nextSessionTag, counters.sessionTag)
     nextGroupId = Math.max(nextGroupId, counters.group)
     return {
       tabs,
-      activeId: tabs.find(tab => tabKey(tab) === saved.activeKey)?.id ?? tabs[0].id
+      activeId: tabs.find(tab => tab.id === saved.activeId)?.id
+        ?? tabs.find(tab => tabKey(tab) === saved.activeKey)?.id ?? tabs[0].id
     }
   } catch {
     const tab = makeTab(profiles[0])
@@ -479,7 +465,6 @@ export default function App() {
   const [bootedIds, setBootedIds] = useState(() => new Set())
   const [zoomIndicator, setZoomIndicator] = useState(null)  // transient font-size overlay
   const smartDismissRef = useRef(null)
-  const pendingPtyRef = useRef(new Map())
   const tabsRef = useRef(tabs)
   const activeIdRef = useRef(activeId)
   const closeTabRef = useRef(null)
@@ -490,6 +475,12 @@ export default function App() {
   const mruRef = useRef([])          // tab ids, most-recently-active first
   const switcherRef = useRef(null)
   const lastClosedRef = useRef([])   // stack of recently closed sessions (for reopen)
+  const worktreeCleanup = useMemo(() => createWorktreeCleanup({
+    tabs: () => tabsRef.current,
+    history: () => lastClosedRef.current,
+    remove: path => window.sush.gitWorktreeRemove?.({ path })
+  }), [])
+  useEffect(() => () => worktreeCleanup.dispose(), [worktreeCleanup])
 
   useEffect(() => { tabsRef.current = tabs }, [tabs])
   useEffect(() => { activeIdRef.current = activeId }, [activeId])
@@ -607,19 +598,6 @@ export default function App() {
     const live = new Set(tabs.map(t => t.id))
     mruRef.current = mruRef.current.filter(id => live.has(id))
   }, [tabs])
-
-  useEffect(() => {
-    const compactTabs = dedupeTabs(tabs)
-    if (compactTabs.length === tabs.length) return
-
-    const keptIds = new Set(compactTabs.map(tab => tab.id))
-    tabs
-      .filter(tab => !keptIds.has(tab.id))
-      .forEach(tab => window.sush.closeTab({ tabId: tab.id }))
-
-    setTabs(compactTabs)
-    if (!keptIds.has(activeId)) setActiveId(compactTabs[0]?.id)
-  }, [activeId, tabs])
 
   const saveSettings = (next) => {
     setSettings(next)
@@ -750,10 +728,24 @@ export default function App() {
     attentionIdsRef.current = attention.map(item => item.id)
     if (fresh.length && settings.attentionSound === true && !ecoMode) playChime()
   }, [attention]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Ref mirror so long-lived closures (launchSessions' brief waiter) can read
-  // the latest classification without re-subscribing.
-  const agentStatesRef = useRef(agentStates)
-  useEffect(() => { agentStatesRef.current = agentStates }, [agentStates])
+  const lockedTargets = useRef(null)
+  const prompts = useMemo(() => createPromptQueue({
+    lookup: id => tabsRef.current.find(t => t.id === id),
+    ready: tab => window.sush.agentRunning({ tabId: tab.id }),
+    send: (tabId, { text, submit }) => {
+      // The usage limit can trip while an agent launch is pending.
+      if (lockedTargets.current?.has(tabId)) return false
+      const input = data => {
+        if (!lockedTargets.current?.has(tabId)) window.sush.ptyInput({ tabId, data })
+      }
+      if (submit && isMultiline(text) && pasteAndSubmit(tabId, text, () => input('\r'))) return
+      input(submit ? String(text) + '\r' : text)
+    },
+    hold: (id, messages) => setTabs(prev => prev.map(tab => tab.id === id
+      ? { ...tab, unsent: [...(tab.unsent || []), ...messages] }
+      : tab))
+  }), [])
+  useEffect(() => () => prompts.clear(), [prompts, identity.currentUser?.id])
 
   // Never strand the user on a black screen: terminal view with zero sessions
   // renders nothing, so fall back to Home and drop grid when the last session
@@ -951,6 +943,16 @@ export default function App() {
     return () => window.removeEventListener('keydown', handler)
   }, [rightTab, profiles, identity.ready, blockingShortcutSurface])
 
+  const selectTab = useCallback((id) => {
+    // The workspace hydration effect owns layout transitions. Leaving the old
+    // Split/Grid state intact for this render lets it persist the outgoing
+    // project before applying the incoming project's saved/default preset.
+    setActiveId(id)
+    setView('terminal')
+    // T3: picking a thread shows it, so leave the covering Chat/Office modes.
+    leaveCoveringMode()
+  }, [leaveCoveringMode])
+
   // F2 → rename active session. Ctrl+Tab → MRU quick switcher (hold Ctrl, tap Tab).
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -978,13 +980,13 @@ export default function App() {
         const s = switcherRef.current
         const id = s.order[s.index]
         setSwitcher(null)
-        if (id) { setActiveId(id); setView('terminal') }
+        if (id) selectTab(id)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     return () => { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp) }
-  }, [identity.ready, blockingShortcutSurface])
+  }, [identity.ready, blockingShortcutSurface, selectTab])
 
   useEffect(() => { localStorage.setItem('sush-right-open', rightOpen ? '1' : '0') }, [rightOpen])
   useEffect(() => { localStorage.setItem('sush-right-tab', rightTab) }, [rightTab])
@@ -1044,30 +1046,10 @@ export default function App() {
   }, [bottomPaneHeight])
 
   useEffect(() => {
-    const compactTabs = dedupeTabs(tabs)
+    // Separate terminals can share a profile, shell and directory. Only the ID identifies a PTY.
     localStorage.setItem(SESSION_LAYOUT_KEY, JSON.stringify({
-      activeKey: tabKey(tabs.find(tab => tab.id === activeId) ?? compactTabs[0]),
-      tabs: compactTabs.map(tab => ({
-        label: tab.label,
-        profileId: tab.profileId,
-        profileLabel: tab.profileLabel,
-        shell: tab.shell,
-        shellLabel: tab.shellLabel,
-        cwd: tab.cwd,
-        workspaceCwd: tab.workspaceCwd || tab.cwd,
-        sessionRootCwd: tab.sessionRootCwd || tab.cwd,
-        bootCommand: tab.bootCommand,
-        agentId: tab.agentId,
-        model: tab.model,
-        effort: tab.effort,
-        permission: tab.permission || null,
-        worktree: tab.worktree || null,
-        tag: tab.tag,
-        groupId: tab.groupId,
-        groupLabel: tab.groupLabel,
-        startedAt: tab.startedAt,
-        lastActiveAt: tab.lastActiveAt
-      }))
+      activeId,
+      tabs: tabs.map(savedTab)
     }))
   }, [activeId, tabs])
 
@@ -1309,24 +1291,14 @@ export default function App() {
     if (current?.cwd) rememberSession(current)
   }, [activeId, rememberSession, tabs])
 
-  const selectTab = useCallback((id) => {
-    // The workspace hydration effect owns layout transitions. Leaving the old
-    // Split/Grid state intact for this render lets it persist the outgoing
-    // project before applying the incoming project's saved/default preset.
-    setActiveId(id)
-    setView('terminal')
-    // T3: picking a thread shows it, so leave the covering Chat/Office modes.
-    leaveCoveringMode()
-  }, [leaveCoveringMode])
-
   const openTab = useCallback((profile, options = {}) => {
     const prof = profile ?? profiles[0]
     // Tagged launches (agents / explicit swarms) always open a fresh session.
     if (options.cwd && !options.tag) {
-      const existing = tabsRef.current.find(tab => matchesWorkspace(tab, options.cwd, {
+      const existing = findSessionByCwd(tabsRef.current, options.cwd, {
         profileId: options.profileId ?? prof.id,
         shell: options.shell
-      }))
+      })
       if (existing) {
         setActiveId(existing.id)
         setView('terminal')
@@ -1402,33 +1374,6 @@ export default function App() {
 
     const brief = String(prompt ?? '').trim().replace(/\s*\n+\s*/g, ' ')
 
-    // Type the brief into a session once its agent TUI actually settles (the
-    // activity classifier reports waiting/idle after boot) instead of a blind
-    // timer. If the agent never settles, or the terminal shows it failed to
-    // start, the shell — not the agent — would read the brief as commands; so
-    // it goes to the composer for the user to send instead. Never dropped,
-    // never executed blind.
-    const briefSession = (tab, i) => {
-      if (!brief) return
-      const startedAt = Date.now()
-      const handBack = () => {
-        setActiveId(tab.id)
-        window.dispatchEvent(new CustomEvent('sush:composer-fill', { detail: { text: brief } }))
-      }
-      const timer = setInterval(() => {
-        const live = tabsRef.current.find(t => t.id === tab.id)
-        if (!live || live.status === 'exited') { clearInterval(timer); return }
-        const elapsed = Date.now() - startedAt
-        const state = agentStatesRef.current[tab.id]
-        const settled = elapsed >= 2500 + i * 300 && (state === 'waiting' || state === 'idle')
-        if (!settled && elapsed < 12000) return
-        clearInterval(timer)
-        if (live.status !== 'running') return
-        if (!settled || agentFailedToStart(terminalTail(tab.id, 30))) { handBack(); return }
-        window.sush.ptyInput({ tabId: tab.id, data: `${brief}\r` })
-      }, 500)
-    }
-
     // Worktree swarms: give each session its own checkout. Creation is async
     // (one `git worktree add` per session), so the spawn loop awaits per
     // session; on any failure the session falls back to the shared directory.
@@ -1462,14 +1407,15 @@ export default function App() {
           groupLabel: label,
           label: spec.label
         })
-        if (tab) briefSession(tab, i)
+        if (tab && brief && spec.agent.id !== 'shell') prompts.enqueue(tab, brief)
+        else if (tab && brief) setTabs(prev => prev.map(t => t.id === tab.id ? { ...t, unsent: [brief] } : t))
         i++
       }
     })()
 
     setShowLauncher(false)
     // Seducia stays open so you can keep orchestrating after a launch.
-  }, [openTab, profiles])
+  }, [openTab, profiles, prompts])
 
   // Settings "Add account" / "Sign in" hands off here: open a session running
   // the CLI's own login so its browser OAuth (Google where supported) starts.
@@ -1512,18 +1458,11 @@ export default function App() {
       matches.forEach(t => next.add(t.id))
       return next
     })
-    matches.forEach(tab => {
-      if (tab.status === 'running') {
-        window.sush.ptyInput({ tabId: tab.id, data: `${body}\r` })
-      } else {
-        // Not booted yet -- queue so it fires when the shell signals ready.
-        pendingPtyRef.current.set(tab.id, body)
-      }
-    })
+    matches.forEach(tab => prompts.enqueue(tab, body))
     // Jump to the (first) agent we just prompted so you see the reply.
     setActiveId(matches[0].id)
     setView('terminal')
-  }, [liveTargets])
+  }, [liveTargets, prompts])
 
   // Seducia "focus codex" -- bring the matching live agent to the foreground.
   const focusAgent = useCallback((target, groupId) => {
@@ -1532,15 +1471,6 @@ export default function App() {
     setActiveId(match.id)
     setView('terminal')
   }, [liveTargets])
-
-  // Workspace action: send raw input to one specific session (e.g. answering a
-  // blocked agent with "y" + Enter). Queues if the PTY hasn't booted yet.
-  const promptSession = useCallback((tabId, data) => {
-    const tab = tabsRef.current.find(t => t.id === tabId)
-    if (!tab) return
-    if (tab.status === 'running') window.sush.ptyInput({ tabId, data })
-    else pendingPtyRef.current.set(tabId, String(data).replace(/\r$/, ''))
-  }, [])
 
   const closeGroup = useCallback((groupId) => {
     if (!groupId) return
@@ -1650,24 +1580,14 @@ export default function App() {
     const wasActive = id === activeIdRef.current
 
     // A queued prompt for a closing tab would otherwise leak forever.
-    pendingPtyRef.current.delete(id)
+    prompts.cancel(id)
 
     window.sush.closeTab({ tabId: id })
     // A user close also retires the session's own worktree, once its PTY has
     // let go of the folder. Restarts (rememberClosed=false) keep it. A worktree
     // with uncommitted changes is left alone, and the branch always survives.
     const wt = closing?.worktree
-    if (wt?.path && rememberClosed && !tabsRef.current.some(t => t.id !== id && t.worktree?.path === wt.path)) {
-      const reopen = lastClosedRef.current[lastClosedRef.current.length - 1]
-      setTimeout(() => {
-        window.sush.gitWorktreeRemove?.({ path: wt.path }).then(r => {
-          if (r?.ok && reopen && reopen.cwd === wt.path) {
-            // Reopening goes back to the main checkout; the branch remains.
-            reopen.cwd = reopen.sessionRootCwd = reopen.workspaceCwd
-          }
-        }).catch(() => {})
-      }, 1500)
-    }
+    if (wt?.path && rememberClosed) worktreeCleanup.schedule(wt.path)
     setTabs(prev => {
       const next = prev.filter(t => t.id !== id)
       // This updater runs at render time, AFTER anything queued in the same
@@ -1689,7 +1609,7 @@ export default function App() {
     // User closes return to Home; internal restarts keep the workspace canvas
     // stable while the replacement PTY is created.
     if (wasActive && returnHome) { setHomeView('dashboard'); setView('home') }
-  }, [rememberSession])
+  }, [rememberSession, worktreeCleanup, prompts])
 
   useEffect(() => {
     closeTabRef.current = closeTab
@@ -1808,27 +1728,10 @@ export default function App() {
     }))
   }, [])
 
-  const flushPendingPty = useCallback((tabId) => {
-    const input = pendingPtyRef.current.get(tabId)
-    if (!input) return
-    pendingPtyRef.current.delete(tabId)
-    window.sush.ptyInput({ tabId, data: `${input}\r` })
-  }, [])
-
-  const handleTerminalReady = useCallback((tabId, state) => {
-    handleSessionState(tabId, state)
-    flushPendingPty(tabId)
-  }, [flushPendingPty, handleSessionState])
-
   const findOrOpenCwd = useCallback((cwd, options = {}) => {
-    const matches = tabsRef.current.filter(tab => matchesWorkspace(tab, cwd, options))
-    if (matches.length) {
-      const existing = matches[0]
-      const duplicates = matches.slice(1)
-      if (duplicates.length) {
-        duplicates.forEach(tab => window.sush.closeTab({ tabId: tab.id }))
-        setTabs(prev => prev.filter(tab => !duplicates.some(duplicate => duplicate.id === tab.id)))
-      }
+    // A folder can have several live agents. Navigation only changes focus.
+    const existing = findSessionByCwd(tabsRef.current, cwd, options)
+    if (existing) {
       setActiveId(existing.id)
       setView('terminal')
       return existing
@@ -1847,10 +1750,11 @@ export default function App() {
   }, [findOrOpenCwd])
 
   // Reopen the most recently closed session (Ctrl+Shift+T).
-  const reopenLastClosed = useCallback(() => {
+  const reopenLastClosed = useCallback(async () => {
     const last = lastClosedRef.current.pop()
     if (!last) { openTab(profiles[0]); return }
 
+    if (last.worktree) await worktreeCleanup.reopen(last)
     const prof = profiles.find(p => p.id === last.profileId) ?? profiles[0]
     const agent = last.agentId && last.agentId !== 'shell' ? agentById(last.agentId) : null
     const command = agent
@@ -1869,25 +1773,20 @@ export default function App() {
       model: last.model || null,
       effort: last.effort || null,
       permission: last.permission || null,
-      worktree: last.worktree && last.cwd === last.worktree.path ? last.worktree : null,
+      worktree: last.worktree,
       groupId: last.groupId || null,
       groupLabel: last.groupLabel || null,
       tag: `reopen-${Date.now()}`
     })
-  }, [openTab, profiles])
+  }, [openTab, profiles, worktreeCleanup])
 
   const queuePtyCommand = useCallback((input, cwd) => {
     const target = cwd ? findOrOpenCwd(cwd) : (tabsRef.current.find(tab => tab.id === activeId) ?? tabsRef.current[0])
     if (!target) return
     setActiveId(target.id)
     setView('terminal')
-    const current = tabsRef.current.find(tab => tab.id === target.id)
-    if (current?.status === 'running') {
-      window.sush.ptyInput({ tabId: target.id, data: `${input}\r` })
-      return
-    }
-    pendingPtyRef.current.set(target.id, input)
-  }, [activeId, findOrOpenCwd])
+    prompts.enqueue(target, input)
+  }, [activeId, findOrOpenCwd, prompts])
 
   const renameTab = useCallback((id, label) => {
     setTabs(prev => prev.map(t => t.id === id ? { ...t, label } : t))
@@ -1934,6 +1833,10 @@ export default function App() {
   })
   const guardTrip = guard.trip
   const guardBlocked = guard.blocked
+  const lockedTabIds = useMemo(() => guardBlocked
+    ? new Set(tabs.filter(tab => tab.agentId === 'claude').map(tab => tab.id))
+    : null, [guardBlocked, tabs])
+  useEffect(() => { lockedTargets.current = lockedTabIds }, [lockedTabIds])
 
   // Gather a portable context card for a session: cwd, branch, recent commands,
   // and a tail of its output. Used by the handoff flow.
@@ -1973,22 +1876,18 @@ export default function App() {
         })
       } else {
         const target = openTab(profiles[0], { cwd: sourceCwd || null, label: 'handoff', tag: `handoff-${Date.now()}` })
-        // The tab may be closed before the shell is ready: only type into it
-        // if it still exists.
-        if (oneLine) setTimeout(() => {
-          if (tabsRef.current.some(t => t.id === target.id)) window.sush.ptyInput({ tabId: target.id, data: oneLine })
-        }, 1200)
+        if (oneLine) prompts.enqueue(target, oneLine, false)
       }
     } else {
       const target = tabsRef.current.find(t => t.id === targetId)
       if (target) {
         setActiveId(target.id)
         setView('terminal')
-        if (oneLine) window.sush.ptyInput({ tabId: target.id, data: oneLine })
+        if (oneLine) prompts.enqueue(target, oneLine, false)
       }
     }
     setHandoffSource(null)
-  }, [openTab, profiles, launchSessions])
+  }, [openTab, profiles, launchSessions, prompts])
 
   // ── Cross-model limit handoff ──────────────────────────────────────────────
   // A limited Claude (or any agent) session's work continues on another model:
@@ -2152,8 +2051,7 @@ export default function App() {
     else if (action === 'feather') saveSettings(withFeather(settings, !isFeather(settings)))
     else if (action === 'grid') toggleWorkspaceGrid()
     else if (action?.startsWith?.('session:')) {
-      const id = action.slice('session:'.length)
-      setActiveId(id); setView('terminal')
+      selectTab(action.slice('session:'.length))
     }
     else if (action?.startsWith?.('theme:')) {
       const id = action.slice('theme:'.length)
@@ -2179,7 +2077,7 @@ export default function App() {
         prompt: crew.brief || undefined
       })
     }
-  }, [settings, recentSessions, openRecentSession, identity, exportSessionOutput, copySessionOutput, reopenLastClosed, toggleWorkspaceSplit, toggleWorkspaceGrid, launchSessions, buildWorkspaceDigest])
+  }, [settings, recentSessions, openRecentSession, identity, exportSessionOutput, copySessionOutput, reopenLastClosed, toggleWorkspaceSplit, toggleWorkspaceGrid, launchSessions, buildWorkspaceDigest, selectTab])
 
   // Dynamic palette entries: new actions + a jump-to-session for every open tab.
   const paletteActions = useCallback(() => {
@@ -2628,9 +2526,9 @@ export default function App() {
                                 persistScrollback={settings.persistScrollback !== false}
                                 transparentBg={wallpaperOnTerminals}
                                 powerSaver={terminalSaver}
-                                inputLocked={guardBlocked && tab.agentId === 'claude'}
+                                lockedTabIds={lockedTabIds}
                                 onSessionState={(state) => handleSessionState(tab.id, state)}
-                                onReady={(state) => handleTerminalReady(tab.id, state)}
+                                onReady={(state) => handleSessionState(tab.id, state)}
                                 onNewTab={() => openTab(prof, { cwd: tab.cwd, shell: tab.shell })}
                                 onCommand={(cmd) => {
                                   // Move a repeated command to the end so the
@@ -2778,7 +2676,7 @@ export default function App() {
                   metrics={sessionMetrics}
                   summary={agentSummary}
                   accent={accent}
-                  onFocus={(id) => { setActiveId(id); setView('terminal') }}
+                  onFocus={selectTab}
                   onHandoff={(id) => performLimitHandoff(id)}
                   onNewSession={() => setShowLauncher(true)}
                   terminalSessions={terminalSessions}
@@ -2853,14 +2751,10 @@ export default function App() {
               onOpenLauncher={() => setShowLauncher(true)}
               onChangeSessionModel={(next) => activeId ? restartSessionWithModel(activeId, next) : { ok: false }}
               hushSlotRef={setHushSlot}
-              onSend={(text) => {
-                if (!activeTab) return
-                // Multi-line messages go in as one paste; a raw newline would
-                // submit the first line and send the rest as new prompts.
-                if (activeTab.status === 'running' && isMultiline(text)
-                  && pasteAndSubmit(activeTab.id, text, () => window.sush.ptyInput({ tabId: activeTab.id, data: '\r' }))) return
-                promptSession(activeTab.id, `${text}\r`)
-              }}
+              onSend={text => { if (activeTab) prompts.enqueue(activeTab, text) }}
+              onRestoreUnsent={() => setTabs(prev => prev.map(tab => tab.id === activeTab.id
+                ? { ...tab, unsent: tab.unsent.slice(activeTab.unsent.length) }
+                : tab))}
             />
           )}
 
@@ -2978,7 +2872,7 @@ export default function App() {
             const tab = tabsRef.current.find(t => t.id === id)
             if (view === 'terminal' && tab && tab.status !== 'exited') {
               const send = settings.hushAutoSend !== false
-              window.sush.ptyInput({ tabId: id, data: send ? `${text}\r` : text })
+              prompts.enqueue(tab, text, send)
             } else {
               window.sush.copyText?.(text)
             }
@@ -3057,7 +2951,7 @@ export default function App() {
         <HuntOverlay
           accent={accent}
           tabs={tabs}
-          onJump={(id) => { setActiveId(id); setView('terminal') }}
+          onJump={selectTab}
           onClose={() => setShowHunt(false)}
         />
       </Presence>

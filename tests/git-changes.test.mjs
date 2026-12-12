@@ -53,3 +53,60 @@ it('isolates literal filenames for diff, stage and unstage on detached HEAD', as
   await updateIndex({ cwd }, path, false)
   expect(git('diff', '--cached', '--name-only')).toBe('a1\n')
 })
+
+it('unstages both sides of a rename without disturbing other staged edits or the working tree', async ({ onTestFinished }) => {
+  const { cwd, git } = checkout(onTestFinished)
+  const source = 'old[1].txt'
+  const target = 'new name.txt'
+  writeFileSync(join(cwd, source), 'original\n')
+  writeFileSync(join(cwd, 'old1.txt'), 'neighbor\n')
+  git('add', '.')
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--no-gpg-sign', '-qm', 'base')
+  git('mv', source, target)
+  writeFileSync(join(cwd, target), 'edited after rename\n')
+  writeFileSync(join(cwd, 'old1.txt'), 'keep staged\n')
+  git('add', 'old1.txt')
+  const rename = (await readChanges({ cwd })).files.find(f => f.path === target)
+  expect(rename.rawStatus).toBe('RM')
+  await updateIndex({ cwd }, rename.path, false)
+  expect(git('diff', '--cached', '--name-only')).toBe('old1.txt\n')
+  expect(git('show', ':' + source)).toBe('original\n')
+  expect(readFileSync(join(cwd, target), 'utf8')).toBe('edited after rename\n')
+})
+
+it.skipIf(process.platform === 'win32')('distinguishes a literal backslash from a directory separator in Git diffs', ({ onTestFinished }) => {
+  const { cwd, git } = checkout(onTestFinished)
+  const path = 'a\\b'
+  mkdirSync(join(cwd, 'a'))
+  writeFileSync(join(cwd, path), 'selected\n')
+  writeFileSync(join(cwd, 'a/b'), 'other\n')
+  git('add', '.')
+  expect(git(...diffArgs({ path, staged: true }))).toContain('+selected')
+  writeFileSync(join(cwd, path), 'edited selected\n')
+  writeFileSync(join(cwd, 'a/b'), 'edited other\n')
+  expect(git(...diffArgs({ path }))).toContain('+edited selected')
+  expect(diffArgs({ path, untracked: true }).at(-1)).toBe(path)
+})
+
+it('leaves a recreated source staged if the rename was replaced after the panel loaded', async ({ onTestFinished }) => {
+  const { cwd, git } = checkout(onTestFinished)
+  writeFileSync(join(cwd, 'before'), 'original\n')
+  git('add', '.')
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--no-gpg-sign', '-qm', 'base')
+  git('mv', 'before', 'after')
+  const [row] = (await readChanges({ cwd })).files
+  expect(row.renameFrom).toBe('before')
+  writeFileSync(join(cwd, 'before'), 'replacement\n')
+  git('add', 'before')
+  await updateIndex({ cwd }, row.path, false)
+  expect(git('diff', '--cached', '--name-only')).toBe('before\n')
+  expect(git('show', ':before')).toBe('replacement\n')
+})
+
+it('reports a folder outside any checkout as not a repository, without an error', async ({ onTestFinished }) => {
+  const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), 'sush no repo ')))
+  onTestFinished(() => rmSync(cwd, { recursive: true, force: true }))
+  // GIT_CEILING_DIRECTORIES stops discovery at the temp folder's parent.
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: join(cwd, '..'), LANG: 'de_DE.UTF-8' }
+  expect(await readChanges({ cwd, env })).toEqual({ repo: false, dir: cwd, files: [] })
+})
