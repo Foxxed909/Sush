@@ -36,7 +36,8 @@ export async function updateIndex(options, file, stage) {
     const source = files.find(entry => entry.path === file)?.renameFrom
     if (source) paths.push(source)
   }
-  // -- ends option parsing but still allows Git to expand wildcards.
+  // -- ends option parsing; --literal-pathspecs stops Git expanding wildcards,
+  // so a[1] names only that file.
   // Path-only reset also works before HEAD exists and leaves disk contents alone.
   return run('git', ['--literal-pathspecs', stage ? 'add' : 'reset', '--', ...paths], options)
 }
