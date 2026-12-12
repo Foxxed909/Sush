@@ -39,6 +39,7 @@ function ghCliToken() {
       return resolve(null)
     }
     const timer = setTimeout(() => { try { child.kill() } catch {} ; resolve(null) }, 8000)
+    child.stdout.setEncoding('utf8')
     child.stdout.on('data', d => { out += d })
     child.on('error', () => { clearTimeout(timer); resolve(null) })
     child.on('close', code => {

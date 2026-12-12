@@ -55,7 +55,9 @@ export function syncGitHubCliToken({ token, configDir, timeoutMs = 20000 } = {})
       return done({ ok: false, error: e.message })
     }
     timer = setTimeout(() => done({ ok: false, error: 'gh auth login timed out after 20 seconds.' }), timeoutMs)
+    child.stdout.setEncoding('utf8')
     child.stdout.on('data', d => { stdout = (stdout + d).slice(-3000) })
+    child.stderr.setEncoding('utf8')
     child.stderr.on('data', d => { stderr = (stderr + d).slice(-3000) })
     child.on('error', e => done({ ok: false, error: e.message }))
     child.on('close', code => {

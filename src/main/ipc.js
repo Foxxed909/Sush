@@ -294,7 +294,9 @@ function runCliEngine(engine, { prompt, cwd }, generation = identityRuntimeGener
       return resolve({ ok: false, engine, error: e.message })
     }
     const timer = setTimeout(() => { killProcessTree(child); done({ ok: false, engine, error: `${engine} CLI timed out (${CLI_TIMEOUT_MS / 1000}s).` }) }, CLI_TIMEOUT_MS)
+    child.stdout.setEncoding('utf8')
     child.stdout.on('data', d => { stdout += d })
+    child.stderr.setEncoding('utf8')
     child.stderr.on('data', d => { stderr += d })
     child.on('error', e => done({ ok: false, engine, error: e.message }))
     child.on('close', code => {
@@ -401,7 +403,9 @@ function readCodexHealth(env, { doctor = false } = {}) {
       note: 'codex doctor exceeded 45s',
       signedIn
     }), 45000)
+    child.stdout.setEncoding('utf8')
     child.stdout.on('data', d => { stdout = (stdout + d).slice(-6000) })
+    child.stderr.setEncoding('utf8')
     child.stderr.on('data', d => { stderr = (stderr + d).slice(-6000) })
     child.on('error', e => done({
       kind: 'health',
@@ -486,7 +490,9 @@ function readCliHealth(provider, env) {
       healthy: false,
       configured
     }), 10000)
+    child.stdout.setEncoding('utf8')
     child.stdout.on('data', d => { stdout = (stdout + d).slice(-2000) })
+    child.stderr.setEncoding('utf8')
     child.stderr.on('data', d => { stderr = (stderr + d).slice(-2000) })
     child.on('error', e => done({
       kind: 'health',
