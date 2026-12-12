@@ -76,8 +76,7 @@ AppImage (Linux) via `electron-builder`.
 ## Stable and Nightly builds
 
 `main` is the stable source; `sush-nightly` is the early-access source. Test
-changes on Nightly, then promote reviewed changes to `main`. The shell selector
-inside the app controls layout, not which release channel is installed.
+changes on Nightly, then promote reviewed changes to `main`.
 
 Build stable with `npm run package`, and Nightly with `npm run package:nightly`.
 Nightly uses a separate app ID, installer name and `Sush Nightly` user-data
@@ -95,9 +94,6 @@ it does not publish a release or sign installers.
 | [`DESIGN.md`](DESIGN.md) | The visual system — color, type, spacing, motion, components |
 | [`PUBLIC.md`](PUBLIC.md) | User-facing "What's New" — the latest release highlights |
 | [`docs/learning.md`](docs/learning.md) | Engineering lessons carried across cycles |
-| [`docs/BRANCHES.md`](docs/BRANCHES.md) | Branch audit: what was merged, salvaged, and is safe to delete |
-| [`docs/DESIGN_CRITIQUE.md`](docs/DESIGN_CRITIQUE.md) | Design and motion critique: what was fixed, what is proposed |
-| [`docs/REVIEW-2026-10-01.md`](docs/REVIEW-2026-10-01.md) | October reliability review and open product risks |
 | [`term/README.md`](term/README.md) | Sush Terminal: the TUI |
 
 ## License
