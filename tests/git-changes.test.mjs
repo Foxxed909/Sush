@@ -7,7 +7,7 @@ import { readChanges, updateIndex } from '../src/main/git-changes.js'
 import { diffArgs } from '../src/main/git-diff.js'
 
 function checkout(onTestFinished) {
-  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'sush changes ')))
+  const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), 'sush changes ')))
   onTestFinished(() => rmSync(cwd, { recursive: true, force: true }))
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' })
   git('init', '-q', '-b', 'feature/test')
