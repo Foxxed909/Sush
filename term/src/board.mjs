@@ -1,7 +1,9 @@
-import { resolve } from 'node:path'
+import { emitKeypressEvents } from 'node:readline'
+import { focusPane } from './pane.mjs'
+import { relative, isAbsolute, sep, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { ACCENT, MUTED, logoLines } from './logo.mjs'
-import { bold, center, padEnd, paint, reset, screen, truncate, width } from './ansi.mjs'
+import { bold, center, padEnd, paint, reset, screen, truncate } from './ansi.mjs'
 import { AGENTS, agentById, modelLabel } from './agents.mjs'
 import { listTerminal, readDesktop } from './crew.mjs'
 import { sessionInsight } from './transcripts.mjs'
@@ -34,17 +36,21 @@ const ago = (t, now) => {
 // Gather rows (pure-ish: inputs injectable for tests).
 export function gather({ cwd = process.cwd(), all = false, now = Date.now(), terminal = listTerminal(), desktop = readDesktop(), insight = sessionInsight } = {}) {
   const here = resolve(cwd)
-  const inFolder = p => all || (p && (resolve(p) === here || resolve(p).startsWith(here + '/') || resolve(p).startsWith(here + '\\')))
+  const inFolder = p => {
+    if (all || !p) return all
+    const rel = relative(here, p)
+    return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
+  }
   const rows = []
   for (const r of terminal) {
     if (!inFolder(r.cwd)) continue
-    let state = r.endedAt ? 'done' : 'running'
+    let state = r.endedAt ? (r.exitCode ? 'error' : 'done') : 'running'
     let last = ''
     if (!r.endedAt && (r.agent === 'claude' || r.agent === 'codex')) {
       const info = insight(r.agent, r.cwd, { since: (r.startedAt || 0) - 60e3, now })
       if (info) { state = info.state; last = info.lastText }
     }
-    rows.push({ id: r.id, source: 'terminal', agent: r.agent, label: r.label || agentById(r.agent)?.label || r.agent, model: r.model, cwd: r.cwd, state, last, since: r.startedAt, ended: !!r.endedAt })
+    rows.push({ id: r.id, source: 'terminal', pane: r.pane, wrapperPid: r.wrapperPid, agent: r.agent, label: r.label || agentById(r.agent)?.label || r.agent, model: r.model, cwd: r.cwd, state, last, since: r.startedAt, ended: !!r.endedAt })
   }
   for (const s of desktop?.sessions || []) {
     if (!inFolder(s.cwd)) continue
@@ -60,39 +66,72 @@ export function gather({ cwd = process.cwd(), all = false, now = Date.now(), ter
   return { rows, usage, desktopOn: !!desktop }
 }
 
-export function renderBoard({ rows, usage, desktopOn }, { cols = 100, rows: height = 30, cwd = process.cwd(), all = false, frame = 0, now = Date.now() } = {}) {
+const needsAttention = row => ['waiting', 'limit', 'error'].includes(row.state)
+
+export function boardSelection(rows, id, step = 0, attention = false) {
+  const visible = attention ? rows.filter(needsAttention) : rows
+  const current = Math.max(0, visible.findIndex(r => r.id === id))
+  const index = Math.max(0, Math.min(visible.length - 1, current + step))
+  return { rows: visible, selected: visible[index] }
+}
+
+export function renderBoard({ rows, usage, desktopOn }, {
+  cols = 100, rows: height = 30, cwd = process.cwd(), all = false, frame = 0,
+  now = Date.now(), selectedId, attention = false, message = '', snapshot = false
+} = {}) {
   const out = []
-  const logo = logoLines()
-  out.push('')
-  out.push('  ' + logo[0])
-  out.push('  ' + logo[1] + '   ' + paint(ACCENT, bold('board')) + '  ' + paint(MUTED, all ? 'every folder' : shortPath(cwd)))
-  out.push('  ' + logo[2])
-  out.push('')
-  const counts = ['waiting', 'working', 'idle', 'done'].map(k => [k, rows.filter(r => r.state === k).length]).filter(([, n]) => n)
-  out.push('  ' + counts.map(([k, n]) => paint(TONE[k].colour, `● ${n} ${TONE[k].label.toLowerCase()}`)).join(paint(MUTED, '   ')) + (desktopOn ? paint(MUTED, '   · desktop app connected') : paint(MUTED, '   · desktop app not running')))
-  out.push('')
-  if (!rows.length) {
-    out.push(paint(MUTED, '  No agents here yet. Start one with ') + paint(ACCENT, 'sush') + paint(MUTED, ', or a crew with ') + paint(ACCENT, 'sush crew claude codex "…"'))
+  const scope = all ? 'every folder' : shortPath(cwd)
+  const index = rows.findIndex(r => r.id === selectedId)
+  const selected = rows[index]
+  const position = selected ? (index + 1) + '/' + rows.length + '  ' : ''
+  const heading = paint(ACCENT, bold(attention ? 'Needs attention' : 'Crew board')) + '  ' + paint(MUTED, position + scope)
+  if (height >= 17 && cols >= 65) {
+    const logo = logoLines()
+    out.push('  ' + logo[0], '  ' + logo[1] + '   ' + heading, '  ' + logo[2], '')
+  } else if (height >= 4) out.push('  ' + heading)
+  const counts = ['waiting', 'limit', 'error', 'working', 'running', 'idle', 'done'].map(k => [k, rows.filter(r => r.state === k).length]).filter(([, n]) => n)
+  if (height >= 7 && rows.length) {
+    out.push('  ' + counts.map(([k, n]) => paint(TONE[k].colour, '● ' + n + ' ' + TONE[k].label.toLowerCase())).join('   ') + (desktopOn ? paint(MUTED, '   · desktop connected') : ''))
+    if (height >= 12) out.push('')
   }
-  const w = { pilot: 3, agent: 16, state: 11, model: 22, age: 6 }
-  for (const r of rows.slice(0, Math.max(3, height - 12))) {
+  if (!rows.length) {
+    out.push(paint(MUTED, attention ? '  No sessions need attention. Press n to see all.' : '  No agents here. Try sush crew claude codex "…"'))
+  }
+  const footer = []
+  if (!snapshot) {
+    if (message && height >= 3) footer.push(paint('#ffcb6b', '  ' + message))
+    const hints = cols < 44 ? '↑↓ ↵ jump  n  a  q quit' : cols < 72 ? '↑↓ move  ↵ jump  n filter  a scope  q quit'
+      : '↑↓ move   Enter jump   n ' + (attention ? 'show all' : 'attention') + '   a ' + (all ? 'this folder' : 'all folders') + '   q quit   r refresh'
+    footer.push(paint(MUTED, '  ' + hints))
+  }
+  // Reserve room for the selection, usage alerts and keys before paging rows.
+  const details = []
+  if (selected && height >= 8) {
+    details.push('  ' + paint(ACCENT, selected.source === 'desktop' ? 'Desktop' : selected.pane ? 'tmux ' + selected.pane.id : 'Terminal') + paint(MUTED, '  ·  ' + shortPath(selected.cwd)))
+    if (selected.last && height >= 10) details.push('  ' + paint('#c9b3c2', selected.last.replace(/\s+/g, ' ')))
+  }
+  const space = Math.max(1, height - out.length - footer.length - details.length)
+  const soon = usage.filter(u => u.runway != null && u.runway <= 15)
+  const reserve = Math.min(Math.floor(space / 2), usage.length + 1 + 2 * soon.length)
+  const capacity = snapshot ? rows.length : Math.max(1, space - (usage.length ? reserve : 0))
+  const start = Math.max(0, Math.min(index - Math.floor(capacity / 2), rows.length - capacity))
+  const nameWidth = cols < 64 ? Math.max(5, Math.min(16, cols - 16)) : 18
+  for (const r of rows.slice(start, start + capacity)) {
     const tone = TONE[r.state] || TONE.idle
-    // Pilot light: working breathes between two pinks (frame-driven).
     const pilotColour = r.state === 'working' ? (frame % 2 ? '#ffb3d0' : ACCENT) : tone.colour
     const a = agentById(r.agent)
-    const name = `${a ? paint(a.colour, a.glyph) : ' '} ${paint('#f5eef3', truncate(r.label, w.agent - 2))}`
+    const active = r === selected
+    const name = (a ? paint(a.colour, a.glyph) : ' ') + ' ' + paint(active ? ACCENT : '#f5eef3', truncate(r.label, nameWidth - 2))
     const model = r.model ? modelLabel(r.agent, r.model) : ''
-    const line = '  ' + paint(pilotColour, '▌') + ' ' + padEnd(name, w.agent) + ' ' +
-      padEnd(paint(tone.colour, tone.label), w.state) + ' ' +
-      padEnd(paint('#c9b3c2', truncate(model, w.model - 1)), w.model) + ' ' +
-      padEnd(paint(MUTED, ago(r.since || now, now)), w.age) +
-      paint(MUTED, r.source === 'desktop' ? 'app ' : 'term') +
-      (all ? '  ' + paint(MUTED, truncate(shortPath(r.cwd), 28)) : '')
+    let line = (active ? paint(ACCENT, '› ') : '  ') + paint(pilotColour, '▌') + ' ' + padEnd(name, nameWidth) + ' ' + padEnd(paint(tone.colour, tone.label), 11)
+    if (cols >= 64) line += padEnd(paint('#c9b3c2', truncate(model, 17)), 18)
+    if (cols >= 44) line += padEnd(paint(MUTED, ago(r.since || now, now)), 6) + paint(MUTED, r.source === 'desktop' ? 'app' : 'term')
+    if (all) line += '  ' + paint(MUTED, shortPath(r.cwd))
     out.push(line)
-    if (r.last && cols > 70) out.push('      ' + paint('#8f8396', truncate(r.last.replace(/\s+/g, ' '), cols - 10)))
+    if (snapshot && r.last) out.push('      ' + paint('#8f8396', r.last.replace(/\s+/g, ' ')))
   }
+  out.push(...details)
   // Usage + hand-off before the limit.
-  const soon = usage.filter(u => u.runway != null && u.runway <= 15)
   if (usage.length) {
     out.push('')
     for (const u of usage) {
@@ -107,11 +146,13 @@ export function renderBoard({ rows, usage, desktopOn }, { cols = 100, rows: heig
     out.push('')
     out.push('  ' + paint('#ffcb6b', '◆ ') + paint('#f5eef3', `${u.label} reaches ${u.guardPct ?? 80}% in ~${u.runway} min.`) + paint(MUTED, ' Hand off before it does: ') + paint(ACCENT, `sush handoff ${other}`))
   }
-  while (out.length < height - 1) out.push('')
-  out.push(paint(MUTED, '  q quit   a ' + (all ? 'this folder' : 'all folders') + '   r refresh'))
-  return out.slice(0, height).map(l => truncateLine(l, cols)).join('\n')
+  if (!snapshot) {
+    out.length = Math.min(out.length, Math.max(0, height - footer.length))
+    while (out.length < height - footer.length) out.push('')
+    out.push(...footer)
+  }
+  return out.map(line => truncate(line, cols)).join('\n')
 }
-function truncateLine(l, cols) { return width(l) <= cols ? l : truncate(l, cols) }
 
 // Notification rules: tell the user once when something starts needing them.
 export function transitions(prev, rows) {
@@ -119,7 +160,7 @@ export function transitions(prev, rows) {
   for (const r of rows) {
     const before = prev.get(r.id)
     if (before && before !== r.state && (r.state === 'waiting' || r.state === 'limit' || r.state === 'error')) alerts.push(r)
-    if (before && before === 'working' && r.state === 'done') alerts.push(r)
+    if (before && before !== 'done' && r.state === 'done') alerts.push(r)
   }
   return alerts
 }
@@ -129,8 +170,22 @@ export async function runBoard({ all = false, cwd = process.cwd(), once = false 
   let frame = 0
   const prev = new Map()
   const notifiedUsage = new Set()
+  let attention = false, selectedId = null, message = ''
+  let view = boardSelection([], null)
+  let data
   const draw = () => {
-    const data = gather({ cwd, all: showAll })
+    view = boardSelection(data.rows, selectedId, 0, attention)
+    selectedId = view.selected?.id
+    const text = renderBoard({ ...data, rows: view.rows }, {
+      selectedId, attention, message, cols: process.stdout.columns || 100,
+      rows: process.stdout.rows || 30, cwd, all: showAll, frame: frame++
+    })
+    process.stdout.write(screen.home + screen.clear + text + reset)
+  }
+  // Navigation uses the last frame. Reading transcripts on every keypress
+  // would block input and could move the selection before Enter lands.
+  const refresh = () => {
+    data = gather({ cwd, all: showAll })
     for (const r of transitions(prev, data.rows)) {
       const what = r.state === 'waiting' ? 'needs you' : r.state === 'done' ? 'finished' : r.state === 'limit' ? 'hit a limit' : 'stopped'
       notify('Sush', `${r.label} ${what}`)
@@ -139,12 +194,11 @@ export async function runBoard({ all = false, cwd = process.cwd(), once = false 
       if (u.runway != null && u.runway <= 15 && !notifiedUsage.has(u.label)) { notifiedUsage.add(u.label); notify('Sush', `${u.label} reaches ${u.guardPct ?? 80}% in ~${u.runway} min`) }
     }
     prev.clear(); for (const r of data.rows) prev.set(r.id, r.state)
-    const text = renderBoard(data, { cols: process.stdout.columns || 100, rows: process.stdout.rows || 30, cwd, all: showAll, frame: frame++ })
-    process.stdout.write(screen.home + screen.clear + text + reset)
+    draw()
   }
-  if (once || !process.stdout.isTTY) {
+  if (once || !process.stdout.isTTY || !process.stdin.isTTY) {
     const data = gather({ cwd, all: showAll })
-    process.stdout.write(renderBoard(data, { cols: process.stdout.columns || 100, rows: Math.max(12, data.rows.length * 2 + 14), cwd, all: showAll }) + reset + '\n')
+    process.stdout.write(renderBoard(data, { snapshot: true, cols: process.stdout.columns || 100, rows: Math.max(12, data.rows.length * 2 + 14), cwd, all: showAll }) + reset + '\n')
     return 0
   }
   return new Promise(res => {
@@ -152,26 +206,34 @@ export async function runBoard({ all = false, cwd = process.cwd(), once = false 
     const stdin = process.stdin
     if (stdin.isTTY) stdin.setRawMode(true)
     stdin.resume()
-    draw()
-    const timer = setInterval(draw, 1200)
+    refresh()
+    const timer = setInterval(refresh, 1200)
     const onResize = () => draw()
     process.stdout.on('resize', onResize)
     const quit = () => {
       clearInterval(timer)
       process.stdout.off('resize', onResize)
-      stdin.off('data', onKey)
+      stdin.off('keypress', onKey)
       if (stdin.isTTY) stdin.setRawMode(false)
       stdin.pause()
       process.stdout.write(reset + screen.show + screen.main)
       res(0)
     }
-    const onKey = (buf) => {
-      const k = buf.toString()
-      if (k === 'q' || k === '\x03' || k === '\x1b') return quit()
-      if (k === 'a') { showAll = !showAll; draw() }
-      if (k === 'r') draw()
+    const onKey = (text, key) => {
+      if (text === 'q' || key.name === 'escape' || (key.ctrl && ['c', 'd'].includes(key.name))) return quit()
+      message = ''
+      if (key.name === 'return' || key.name === 'enter') message = focusPane(view.selected)
+      else if (text === 'a') { showAll = !showAll; return refresh() }
+      else if (text === 'n') attention = !attention
+      else if (key.name === 'up' || text === 'k' || key.name === 'down' || text === 'j') {
+        const step = key.name === 'up' || text === 'k' ? -1 : 1
+        selectedId = boardSelection(view.rows, selectedId, step).selected?.id
+      } else if (text === 'r') return refresh()
+      else return
+      draw()
     }
-    stdin.on('data', onKey)
+    emitKeypressEvents(stdin)
+    stdin.on('keypress', onKey)
   })
 }
 

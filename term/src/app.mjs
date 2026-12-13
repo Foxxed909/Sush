@@ -1,3 +1,4 @@
+import { runBoard } from './board.mjs'
 import { launchAgent } from './launch.mjs'
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
@@ -82,7 +83,7 @@ export function render(st, cols = 80, rows = 24) {
     const rowsHelp = [
       ['enter', 'start the agent (with your prompt, if any)'], ['tab / shift+tab', 'next / previous agent'],
       ['ctrl+t', 'choose a model'], ['ctrl+e', 'cycle effort / reasoning'], ['ctrl+p', 'cycle permissions (ask · plan · edits · auto · full)'], ['ctrl+r', 'resume the last conversation here'],
-      ['↑ / ↓', 'prompt history'], ['ctrl+u', 'clear the line'], ['esc', 'close this'], ['ctrl+c', 'quit']
+      ['ctrl+g', 'open the crew board'], ['↑ / ↓', 'prompt history'], ['ctrl+u', 'clear the line'], ['esc', 'close this'], ['ctrl+c', 'quit']
     ]
     for (const [k, v] of rowsHelp) body.push(pad + ' ' + paint(ACCENT, padEnd(k, 16)) + paint(SOFT, v))
   } else {
@@ -98,7 +99,7 @@ export function render(st, cols = 80, rows = 24) {
     body.push(center(width(agentsItems.join('   ')) <= cols - 2 ? agentsItems.join(paint(MUTED, '   ')) : fitJoin(ordered, paint(MUTED, '   '), cols), cols))
     body.push('')
     const hint = (k, v) => paint(TEXT, k) + ' ' + paint(MUTED, v)
-    body.push(center(fitJoin([hint('tab', 'agent'), hint('ctrl+t', 'model'), hint('ctrl+e', 'effort'), hint('?', 'help'), hint('ctrl+r', 'resume'), hint('ctrl+c', 'quit')], paint(MUTED, '   '), cols), cols))
+    body.push(center(fitJoin([hint('tab', 'agent'), hint('ctrl+t', 'model'), hint('ctrl+g', 'board'), hint('ctrl+e', 'effort'), hint('?', 'help'), hint('ctrl+r', 'resume'), hint('ctrl+c', 'quit')], paint(MUTED, '   '), cols), cols))
   }
   if (st.toast) { body.push(''); body.push(center(paint(ACCENT, '● ') + paint(SOFT, truncate(st.toast, cols - 4)), cols)) }
 
@@ -182,7 +183,7 @@ export function keyName(data) {
   const map = {
     '\r': 'enter', '\n': 'enter', '\t': 'tab', '\x1b[Z': 'shift+tab', '\x7f': 'backspace', '\b': 'backspace',
     '\x1b[A': 'up', '\x1b[B': 'down', '\x1bOA': 'up', '\x1bOB': 'down', '\x1b': 'esc',
-    '\x03': 'quit', '\x04': 'quit', '\x14': 'ctrl+t', '\x05': 'ctrl+e', '\x10': 'ctrl+p', '\x12': 'ctrl+r', '\x15': 'ctrl+u', '\x17': 'ctrl+w', '\x0c': 'ctrl+l'
+    '\x03': 'quit', '\x07': 'ctrl+g', '\x04': 'quit', '\x14': 'ctrl+t', '\x05': 'ctrl+e', '\x10': 'ctrl+p', '\x12': 'ctrl+r', '\x15': 'ctrl+u', '\x17': 'ctrl+w', '\x0c': 'ctrl+l'
   }
   if (map[data]) return map[data]
   if (data.startsWith('\x1b')) return null
@@ -218,11 +219,19 @@ export async function runInteractive({ installed, cwd = process.cwd() } = {}) {
 
   return new Promise(resolve => {
     const quit = () => {
+      persist()
+      suspend()
+      resolve(0)
+    }
+    const suspend = () => {
       stdin.off('data', onData)
       process.stdout.off('resize', onResize)
-      persist()
       leave()
-      resolve(0)
+    }
+    const resumeHome = () => {
+      process.stdout.on('resize', onResize)
+      stdin.on('data', onData)
+      enter()
     }
     const launch = (resume) => {
       const agent = agentById(st.agent)
@@ -235,31 +244,31 @@ export async function runInteractive({ installed, cwd = process.cwd() } = {}) {
       const argv = commandFor(agent.id, { model: st.models[agent.id], prompt, resume, effort: st.efforts?.[agent.id], permission: st.permissions?.[agent.id] })
       if (prompt) st.history = [...st.history.filter(h => h !== prompt), prompt]
       persist()
-      stdin.off('data', onData)
-      leave()
+      suspend()
       process.stdout.write(paint(ACCENT, '\n  sush ') + paint(MUTED, '› ') + paint(SOFT, argv.map(a => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ')) + reset + '\n\n')
       const started = Date.now()
       launchAgent({ agent: agent.id, model: st.models[agent.id], effort: st.efforts?.[agent.id], permission: st.permissions?.[agent.id], prompt, resume, cwd: st.cwd }).then(({ code, error }) => {
         const secs = Math.round((Date.now() - started) / 1000)
         const took = secs >= 60 ? `${Math.floor(secs / 60)}m ${secs % 60}s` : `${secs}s`
         st = { ...st, input: '', histIdx: -1, toast: error ? `Could not start ${agent.label}: ${error}` : `${agent.label} ${code === 0 || code == null ? 'finished' : `exited (${code})`} · ${took}` }
-        stdin.on('data', onData)
-        enter()
+        resumeHome()
       })
     }
     const onData = (buf) => {
       const key = keyName(buf.toString('utf8'))
       if (!key) return
       if (key === 'quit') { if (st.input) { st = { ...st, input: '' }; draw(st); return } return quit() }
+      if (key === 'ctrl+g' && !st.overlay) {
+        suspend()
+        return runBoard({ cwd: st.cwd }).finally(resumeHome)
+      }
       if (key === 'ctrl+l') return draw(st)
       if (key === 'enter' && !st.overlay) return launch(false)
       if (key === 'ctrl+r' && !st.overlay) return launch(true)
       st = reduce(st, key)
       draw(st)
     }
-    process.stdout.on('resize', onResize)
-    stdin.on('data', onData)
-    enter()
+    resumeHome()
   })
 }
 

@@ -35,7 +35,8 @@ function help() {
     ['   --model agent=id', 'per-agent model, e.g. --model codex=gpt-6.1-sol'],
     ['   --effort agent=level', 'per-agent effort, e.g. --effort claude=max'],
     ['   --board', 'add a live board pane'],
-    ['sush board [--all]', 'every agent in this folder (or everywhere), live'],
+    ['sush board [--all] [--once]', 'live crew or one snapshot (Ctrl+G from home)'],
+    ['   ↑/↓ · n · Enter', 'select, filter attention, jump to a live tmux pane'],
     ['sush handoff <agent>', 'brief another agent from the latest conversation here'],
     ['   --from claude|codex', 'which conversation to hand off'],
     ['sush agents', 'which agent CLIs are installed'],
@@ -96,6 +97,11 @@ async function main(argv) {
   }
   if (args.cmd === 'handoff') {
     const to = args.rest[0]
+    if (!agentById(to) || (args.from && !['claude', 'codex'].includes(args.from))) {
+      say(paint(PINK, 'Usage: sush handoff <agent> [--from claude|codex]'))
+      process.exitCode = 1
+      return
+    }
     const prep = prepareHandoff({ to, from: args.from })
     if (!prep.ok) { say(paint(PINK, prep.error)); process.exitCode = 1; return }
     say(paint(PINK, `  hand-off ${agentById(prep.from).label} → ${agentById(to).label}`))
