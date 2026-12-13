@@ -9,6 +9,13 @@ const entryPoints = new Map([
   ['opencode', '/node_modules/opencode-ai/bin/opencode']
 ])
 
+// Node, Bun and Deno options that take their value as the next argument.
+const VALUE_OPTIONS = new Set([
+  '-r', '--require', '--import', '--loader', '--experimental-loader', '-C', '--conditions',
+  '--env-file', '--env-file-if-exists', '--inspect-port', '--title', '--input-type', '--watch-path',
+  '--preload', '--config', '--cwd'
+])
+
 function matchesAgent(p, target) {
   const name = base(p.name)
   if (name === target) return true
@@ -18,9 +25,15 @@ function matchesAgent(p, target) {
   // the executable. Only consider the script, never later user arguments.
   const command = [p.command, p.params].filter(Boolean).join(' ').trim().toLowerCase().replace(/\\/g, '/')
   const args = command.replace(/^(?:"[^"]*"|'[^']*'|\S+)\s+/, '')
-  // Skip runtime options such as --no-warnings or --max-old-space-size=N
-  // that come before the script.
-  const script = args.replace(/^(?:-\S*\s+)+/, '').match(/^(?:"([^"]+)"|'([^']+)'|(\S+))/)?.slice(1).find(Boolean)
+  // Skip runtime options before the script: --no-warnings, --flag=value,
+  // and options whose value is the next argument (-r dotenv/config).
+  const tokens = args.match(/(?:"[^"]*"|'[^']*'|[^\s"'])+/g) || []
+  let i = 0
+  while (i < tokens.length && tokens[i].startsWith('-')) {
+    if (tokens[i] === '--') { i++; break }
+    i += VALUE_OPTIONS.has(tokens[i]) ? 2 : 1
+  }
+  const script = tokens[i]?.replace(/["']/g, '')
   return !!script && script.endsWith(entry)
 }
 
