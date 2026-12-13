@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('sush', {
   setWindowMaterial: (material) => ipcRenderer.invoke('sush:set-window-material', material),
   appVersion: () => ipcRenderer.invoke('sush:app-version'),
   homeDir: () => ipcRenderer.invoke('sush:home-dir'),
+  cancelSeducia: requestId => ipcRenderer.send('sush:seducia-cancel', requestId),
   seduciaCli: (payload) => ipcRenderer.invoke('sush:seducia-cli', payload),
   checkClis: (payload) => ipcRenderer.invoke('sush:check-clis', payload),
   providerCapabilities: (payload) => ipcRenderer.invoke('sush:provider-capabilities', payload),

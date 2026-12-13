@@ -70,7 +70,7 @@ ${sessionSummary}`
 // rejects any unsupported engine rather than misrouting it to claude.
 const CLI_ENGINE_ORDER = ['claude', 'codex', 'gemini']
 
-export async function* streamAgentCli(messages, { tabs, activeCwd, scope, engine = 'auto' }) {
+export async function* streamAgentCli(messages, { tabs, activeCwd, scope, signal, engine = 'auto' }) {
   if (!window.sush?.seduciaCli) throw new Error('CLI bridge unavailable')
   const system = sedusiaSystemPrompt(tabs, activeCwd, scope)
   const convo = messages
@@ -84,7 +84,17 @@ export async function* streamAgentCli(messages, { tabs, activeCwd, scope, engine
     // No limitPolicy sent: it's per-CLI now and lives with the account data,
     // so main resolves it for this engine. Helpers (cliComplete) still pass
     // 'never' explicitly to opt out of rotation.
-    const res = await window.sush.seduciaCli({ prompt, cwd: activeCwd, engine: id })
+    if (signal?.aborted) return
+    const requestId = crypto.randomUUID()
+    const stop = () => window.sush.cancelSeducia(requestId)
+    signal?.addEventListener('abort', stop, { once: true })
+    let res
+    try {
+      res = await window.sush.seduciaCli({ prompt, cwd: activeCwd, engine: id, requestId })
+    } finally {
+      signal?.removeEventListener('abort', stop)
+    }
+    if (signal?.aborted || res?.cancelled) return
     if (res?.ok) {
       yield res.text
       // Surface account rotation so the user knows whose quota answered.
