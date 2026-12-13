@@ -1,37 +1,22 @@
 import { emitKeypressEvents } from 'node:readline'
 import { focusPane } from './pane.mjs'
 import { relative, isAbsolute, sep, resolve } from 'node:path'
-import { homedir } from 'node:os'
-import { ACCENT, MUTED, logoLines } from './logo.mjs'
-import { bold, center, padEnd, paint, reset, screen, truncate } from './ansi.mjs'
-import { AGENTS, agentById, modelLabel } from './agents.mjs'
+import { reset, screen } from './ansi.mjs'
+import { agentById } from './agents.mjs'
+import { boardKey, boardView, initialBoard } from './boardView.mjs'
+import { renderBoard, layout } from './boardLayout.mjs'
 import { listTerminal, readDesktop } from './crew.mjs'
 import { sessionInsight } from './transcripts.mjs'
 import { notify } from './notify.mjs'
-import { usageRunway, runwayLabel } from '../../src/renderer/src/lib/usageRunway.mjs'
+import { usageRunway } from '../../src/renderer/src/lib/usageRunway.mjs'
+
+export { renderBoard }
+export { boardSelection } from './boardView.mjs'
 
 // The live board: every agent in this folder (or everywhere, with --all),
 // from the terminal registry and the desktop app, with a pilot light each.
 
-const TONE = {
-  working: { colour: ACCENT, label: 'Working' },
-  waiting: { colour: '#ffcb6b', label: 'Needs you' },
-  idle: { colour: '#8f8396', label: 'Idle' },
-  running: { colour: '#c9b3c2', label: 'Running' },
-  done: { colour: '#5fd3a8', label: 'Done' },
-  error: { colour: '#ff6b81', label: 'Stopped' },
-  limit: { colour: '#ff9f43', label: 'Limit' }
-}
 const DESKTOP_STATE = { waiting: 'waiting', working: 'working', booting: 'working', idle: 'idle', done: 'done', error: 'error' }
-
-const shortPath = p => {
-  const h = homedir()
-  return p && p.startsWith(h) ? '~' + p.slice(h.length) : (p || '')
-}
-const ago = (t, now) => {
-  const s = Math.max(0, Math.round((now - t) / 1000))
-  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`
-}
 
 // Gather rows (pure-ish: inputs injectable for tests).
 export function gather({ cwd = process.cwd(), all = false, now = Date.now(), terminal = listTerminal(), desktop = readDesktop(), insight = sessionInsight } = {}) {
@@ -42,12 +27,19 @@ export function gather({ cwd = process.cwd(), all = false, now = Date.now(), ter
     return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
   }
   const rows = []
-  for (const r of terminal) {
-    if (!inFolder(r.cwd)) continue
+  const local = terminal.filter(r => inFolder(r.cwd))
+  // The transcript lookup is provider + directory, not per pane. When two
+  // agents share it, showing the same approval request on both is misleading.
+  const counts = new Map()
+  const logKey = r => r.agent + ':' + resolve(r.cwd || '.')
+  for (const r of local) {
+    if (!r.endedAt) counts.set(logKey(r), (counts.get(logKey(r)) || 0) + 1)
+  }
+  for (const r of local) {
     let state = r.endedAt ? (r.exitCode ? 'error' : 'done') : 'running'
     let last = ''
     if (!r.endedAt && (r.agent === 'claude' || r.agent === 'codex')) {
-      const info = insight(r.agent, r.cwd, { since: (r.startedAt || 0) - 60e3, now })
+      const info = counts.get(logKey(r)) === 1 && insight(r.agent, r.cwd, { since: (r.startedAt || 0) - 60e3, now })
       if (info) { state = info.state; last = info.lastText }
     }
     rows.push({ id: r.id, source: 'terminal', pane: r.pane, wrapperPid: r.wrapperPid, agent: r.agent, label: r.label || agentById(r.agent)?.label || r.agent, model: r.model, cwd: r.cwd, state, last, since: r.startedAt, ended: !!r.endedAt })
@@ -66,94 +58,6 @@ export function gather({ cwd = process.cwd(), all = false, now = Date.now(), ter
   return { rows, usage, desktopOn: !!desktop }
 }
 
-const needsAttention = row => ['waiting', 'limit', 'error'].includes(row.state)
-
-export function boardSelection(rows, id, step = 0, attention = false) {
-  const visible = attention ? rows.filter(needsAttention) : rows
-  const current = Math.max(0, visible.findIndex(r => r.id === id))
-  const index = Math.max(0, Math.min(visible.length - 1, current + step))
-  return { rows: visible, selected: visible[index] }
-}
-
-export function renderBoard({ rows, usage, desktopOn }, {
-  cols = 100, rows: height = 30, cwd = process.cwd(), all = false, frame = 0,
-  now = Date.now(), selectedId, attention = false, message = '', snapshot = false
-} = {}) {
-  const out = []
-  const scope = all ? 'every folder' : shortPath(cwd)
-  const index = rows.findIndex(r => r.id === selectedId)
-  const selected = rows[index]
-  const position = selected ? (index + 1) + '/' + rows.length + '  ' : ''
-  const heading = paint(ACCENT, bold(attention ? 'Needs attention' : 'Crew board')) + '  ' + paint(MUTED, position + scope)
-  if (height >= 17 && cols >= 65) {
-    const logo = logoLines()
-    out.push('  ' + logo[0], '  ' + logo[1] + '   ' + heading, '  ' + logo[2], '')
-  } else if (height >= 4) out.push('  ' + heading)
-  const counts = ['waiting', 'limit', 'error', 'working', 'running', 'idle', 'done'].map(k => [k, rows.filter(r => r.state === k).length]).filter(([, n]) => n)
-  if (height >= 7 && rows.length) {
-    out.push('  ' + counts.map(([k, n]) => paint(TONE[k].colour, '● ' + n + ' ' + TONE[k].label.toLowerCase())).join('   ') + (desktopOn ? paint(MUTED, '   · desktop connected') : ''))
-    if (height >= 12) out.push('')
-  }
-  if (!rows.length) {
-    out.push(paint(MUTED, attention ? '  No sessions need attention. Press n to see all.' : '  No agents here. Try sush crew claude codex "…"'))
-  }
-  const footer = []
-  if (!snapshot) {
-    if (message && height >= 3) footer.push(paint('#ffcb6b', '  ' + message))
-    const hints = cols < 44 ? '↑↓ ↵ jump  n  a  q quit' : cols < 72 ? '↑↓ move  ↵ jump  n filter  a scope  q quit'
-      : '↑↓ move   Enter jump   n ' + (attention ? 'show all' : 'attention') + '   a ' + (all ? 'this folder' : 'all folders') + '   q quit   r refresh'
-    footer.push(paint(MUTED, '  ' + hints))
-  }
-  // Reserve room for the selection, usage alerts and keys before paging rows.
-  const details = []
-  if (selected && height >= 8) {
-    details.push('  ' + paint(ACCENT, selected.source === 'desktop' ? 'Desktop' : selected.pane ? 'tmux ' + selected.pane.id : 'Terminal') + paint(MUTED, '  ·  ' + shortPath(selected.cwd)))
-    if (selected.last && height >= 10) details.push('  ' + paint('#c9b3c2', selected.last.replace(/\s+/g, ' ')))
-  }
-  const space = Math.max(1, height - out.length - footer.length - details.length)
-  const soon = usage.filter(u => u.runway != null && u.runway <= 15)
-  const reserve = Math.min(Math.floor(space / 2), usage.length + 1 + 2 * soon.length)
-  const capacity = snapshot ? rows.length : Math.max(1, space - (usage.length ? reserve : 0))
-  const start = Math.max(0, Math.min(index - Math.floor(capacity / 2), rows.length - capacity))
-  const nameWidth = cols < 64 ? Math.max(5, Math.min(16, cols - 16)) : 18
-  for (const r of rows.slice(start, start + capacity)) {
-    const tone = TONE[r.state] || TONE.idle
-    const pilotColour = r.state === 'working' ? (frame % 2 ? '#ffb3d0' : ACCENT) : tone.colour
-    const a = agentById(r.agent)
-    const active = r === selected
-    const name = (a ? paint(a.colour, a.glyph) : ' ') + ' ' + paint(active ? ACCENT : '#f5eef3', truncate(r.label, nameWidth - 2))
-    const model = r.model ? modelLabel(r.agent, r.model) : ''
-    let line = (active ? paint(ACCENT, '› ') : '  ') + paint(pilotColour, '▌') + ' ' + padEnd(name, nameWidth) + ' ' + padEnd(paint(tone.colour, tone.label), 11)
-    if (cols >= 64) line += padEnd(paint('#c9b3c2', truncate(model, 17)), 18)
-    if (cols >= 44) line += padEnd(paint(MUTED, ago(r.since || now, now)), 6) + paint(MUTED, r.source === 'desktop' ? 'app' : 'term')
-    if (all) line += '  ' + paint(MUTED, shortPath(r.cwd))
-    out.push(line)
-    if (snapshot && r.last) out.push('      ' + paint('#8f8396', r.last.replace(/\s+/g, ' ')))
-  }
-  out.push(...details)
-  // Usage + hand-off before the limit.
-  if (usage.length) {
-    out.push('')
-    for (const u of usage) {
-      const bar = Math.max(0, Math.min(20, Math.round((u.pct || 0) / 5)))
-      const guardAt = Math.round((u.guardPct ?? 80) / 5)
-      const meter = Array.from({ length: 20 }, (_, i) => (i === guardAt ? paint('#ffcb6b', '┃') : i < bar ? paint(ACCENT, '█') : paint('#3a2433', '░'))).join('')
-      out.push(`  ${paint('#c9b3c2', padEnd(`${u.providerLabel || u.provider} · ${u.label}`, 26))} ${meter} ${paint('#f5eef3', `${u.pct ?? '—'}%`)}  ${u.runway != null ? paint(u.runway <= 15 ? '#ffcb6b' : MUTED, `at this pace ${runwayLabel(u.runway, u.guardPct ?? 80)}`) : ''}`)
-    }
-  }
-  for (const u of soon) {
-    const other = AGENTS.find(a => a.id !== u.provider)?.id || 'codex'
-    out.push('')
-    out.push('  ' + paint('#ffcb6b', '◆ ') + paint('#f5eef3', `${u.label} reaches ${u.guardPct ?? 80}% in ~${u.runway} min.`) + paint(MUTED, ' Hand off before it does: ') + paint(ACCENT, `sush handoff ${other}`))
-  }
-  if (!snapshot) {
-    out.length = Math.min(out.length, Math.max(0, height - footer.length))
-    while (out.length < height - footer.length) out.push('')
-    out.push(...footer)
-  }
-  return out.map(line => truncate(line, cols)).join('\n')
-}
-
 // Notification rules: tell the user once when something starts needing them.
 export function transitions(prev, rows) {
   const alerts = []
@@ -167,20 +71,18 @@ export function transitions(prev, rows) {
 
 export async function runBoard({ all = false, cwd = process.cwd(), once = false } = {}) {
   let showAll = all
-  let frame = 0
+  const state = initialBoard()
   const prev = new Map()
   const notifiedUsage = new Set()
-  let attention = false, selectedId = null, message = ''
-  let view = boardSelection([], null)
-  let data
+  let view, data, pageSize, previousFrame
   const draw = () => {
-    view = boardSelection(data.rows, selectedId, 0, attention)
-    selectedId = view.selected?.id
-    const text = renderBoard({ ...data, rows: view.rows }, {
-      selectedId, attention, message, cols: process.stdout.columns || 100,
-      rows: process.stdout.rows || 30, cwd, all: showAll, frame: frame++
-    })
-    process.stdout.write(screen.home + screen.clear + text + reset)
+    view = boardView(data.rows, state)
+    state.selectedId = view.selected?.id
+    const opts = { cols: process.stdout.columns || 100, rows: process.stdout.rows || 30, cwd, all: showAll, state }
+    pageSize = layout(opts, data.usage.length).capacity
+    const text = renderBoard({ ...data, ...view }, opts)
+    if (text !== previousFrame) process.stdout.write(screen.home + text + reset)
+    previousFrame = text
   }
   // Navigation uses the last frame. Reading transcripts on every keypress
   // would block input and could move the selection before Enter lands.
@@ -202,13 +104,13 @@ export async function runBoard({ all = false, cwd = process.cwd(), once = false 
     return 0
   }
   return new Promise(res => {
-    process.stdout.write(screen.alt + screen.hide)
+    process.stdout.write(screen.alt + screen.hide + screen.clear)
     const stdin = process.stdin
     if (stdin.isTTY) stdin.setRawMode(true)
     stdin.resume()
     refresh()
     const timer = setInterval(refresh, 1200)
-    const onResize = () => draw()
+    const onResize = () => { previousFrame = null; draw() }
     process.stdout.on('resize', onResize)
     const quit = () => {
       clearInterval(timer)
@@ -220,21 +122,14 @@ export async function runBoard({ all = false, cwd = process.cwd(), once = false 
       res(0)
     }
     const onKey = (text, key) => {
-      if (text === 'q' || key.name === 'escape' || (key.ctrl && ['c', 'd'].includes(key.name))) return quit()
-      message = ''
-      if (key.name === 'return' || key.name === 'enter') message = focusPane(view.selected)
-      else if (text === 'a') { showAll = !showAll; return refresh() }
-      else if (text === 'n') attention = !attention
-      else if (key.name === 'up' || text === 'k' || key.name === 'down' || text === 'j') {
-        const step = key.name === 'up' || text === 'k' ? -1 : 1
-        selectedId = boardSelection(view.rows, selectedId, step).selected?.id
-      } else if (text === 'r') return refresh()
-      else return
+      const action = boardKey(state, view, text, key, pageSize)
+      if (action === 'quit') return quit()
+      if (action === 'focus') state.message = focusPane(view.selected)
+      if (action === 'scope') showAll = !showAll
+      if (action === 'scope' || action === 'refresh') return refresh()
       draw()
     }
     emitKeypressEvents(stdin)
     stdin.on('keypress', onKey)
   })
 }
-
-export { center }

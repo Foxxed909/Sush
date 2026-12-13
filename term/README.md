@@ -52,11 +52,23 @@ sush crew claude codex --board "Review the current diff independently. Report is
 | Key | Action |
 | --- | --- |
 | ↑ / ↓ or j / k | Move through sessions. The selection follows the same session as the board reorders. |
+| Page Up / Page Down, Home / End | Move a page or jump to the first or last session. |
+| Tab / Shift+Tab | Cycle All, Attention, Active, Idle and Done. |
+| / | Search by name, provider, model, folder, source or pane ID. All words must match. Enter applies, Esc cancels or clears an applied search. |
+| p | Pin or unpin the selected session at the top of the current results. |
+| e | Give the session a temporary name. Ctrl+U clears the field. Enter on an empty name restores the original. |
+| ? | Show shortcuts. Use the arrow keys to scroll on short screens. |
 | n | Show only sessions marked Needs you, Limit or Stopped. Press again to clear. |
 | Enter | Focus a live agent pane in this tmux session. |
 | a | Switch between this folder and every folder. |
 | r | Refresh now. |
 | q or Esc | Close the board. An unsent home prompt stays intact. |
+
+Pins and names last until you close the board. They stay attached to the session
+as its status changes. Search narrows the counts on each tab. At 100 columns
+and 19 rows, details move to the right. Smaller terminals put them under
+the list. The board prioritizes accounts closest to a usage guard. The
+`--once` snapshot includes every account.
 
 Pane switching works for agents launched through this version of Sush inside
 tmux. Desktop sessions and other terminals remain visible. Enter explains
@@ -81,8 +93,9 @@ where to find them. Use `sush board --all --once` for a plain snapshot.
   board ("In your terminal"), and the desktop's sessions and usage samples appear on `sush board`.
 
 The board infers Claude Code and Codex activity from local transcripts. Multiple
-instances of the same agent in one folder can share a status estimate. Pane
-navigation uses the recorded tmux pane ID, independently of that estimate.
+live terminal instances of the same provider in one folder show Running
+because the latest transcript cannot reliably identify the pane. Pane
+navigation uses the recorded tmux pane ID.
 
 ## Roadmap
 

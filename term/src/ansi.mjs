@@ -21,6 +21,10 @@ export function fg(hex) {
   const rgb = hexRgb(hex)
   return TRUECOLOR ? `${ESC}38;2;${rgb.join(';')}m` : `${ESC}38;5;${to256(rgb)}m`
 }
+export function background(hex, text) {
+  if (!COLOR) return text
+  return fg(hex).replace('[38;', '[48;') + text + ESC + '49m'
+}
 export const bold = s => (COLOR ? `${ESC}1m${s}${ESC}22m` : s)
 export const paint = (hex, s) => (COLOR ? `${fg(hex)}${s}${ESC}39m` : s)
 

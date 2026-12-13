@@ -37,6 +37,7 @@ function help() {
     ['   --board', 'add a live board pane'],
     ['sush board [--all] [--once]', 'live crew or one snapshot (Ctrl+G from home)'],
     ['   ↑/↓ · n · Enter', 'select, filter attention, jump to a live tmux pane'],
+    ['   / · Tab · p · e · ?', 'search, cycle filters, pin, rename, show keys'],
     ['sush handoff <agent>', 'brief another agent from the latest conversation here'],
     ['   --from claude|codex', 'which conversation to hand off'],
     ['sush agents', 'which agent CLIs are installed'],
