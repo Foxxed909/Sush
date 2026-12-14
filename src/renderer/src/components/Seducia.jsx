@@ -9,7 +9,7 @@ import ProviderLogo from './ProviderLogo'
 import { renderMarkdown } from '../lib/markdown'
 import { agentById } from '../lib/agents'
 import { useMicLevel } from '../hooks/useMicLevel'
-import { claimApproval, activeThread, newThread, nextEntryId, updateThread, useSeduciaThreads } from '../lib/seduciaThreads'
+import { enqueueMessage, claimMessage, finishMessage, manageQueue, finishApproval, claimApproval, activeThread, newThread, nextEntryId, updateThread, useSeduciaThreads } from '../lib/seduciaThreads'
 import { approvalContext, describeGatedIntent, splitActions } from '../lib/seduciaSafety'
 import { parseIntent as parseSharedIntent, pathLabel as sharedPathLabel } from '../lib/seducia'
 
@@ -211,9 +211,13 @@ export default function Seducia({
   const thread = activeThread(threads)
   const threadId = thread.id
   const log = thread.log
-  const aiMessages = thread.ai
+  const first = thread.queue?.[0]
+  const waiting = first?.running ? thread.queue.slice(1) : (thread.queue || [])
+  const context = approvalContext(scope, scopedCwd, scopedTabs, controls.activeId)
+  const [queueError, setQueueError] = useState('')
+  const paused = first && !first.running && (thread.held || first.context !== context || !!queueError)
+  const draft = useRef(null)
   const setLog = useCallback(fn => updateThread(threadId, t => ({ ...t, log: fn(t.log) })), [threadId])
-  const setAiMessages = useCallback(ai => updateThread(threadId, t => ({ ...t, ai })), [threadId])
   const inputRef = useRef(null)
   const scrollRef = useRef(null)
   const recognitionRef = useRef(null)
@@ -271,7 +275,6 @@ export default function Seducia({
 
   // Model-proposed launch/run/close actions wait for a click. Resolving runs
   // (or skips) all of a message's pending actions and logs each as activity.
-  const context = approvalContext(scope, scopedCwd, scopedTabs, controls.activeId)
   const resolveApprovals = useCallback(async (entry, go) => {
     const entryId = entry.id
     try {
@@ -303,26 +306,28 @@ export default function Seducia({
         rows.push({ text: `Skipped: ${d.kind.toLowerCase()} ${d.text}`, icon: 'x', tone: 'fail' })
       }
     }
-    setLog(prev => prev.map(e => e.id === entryId
-      ? { ...e, approvals: e.approvals.map(a => ({ ...a, status: a.status === 'dispatching' ? (outcomes.get(a.key) || 'skipped') : a.status })), activity: [...(e.activity || []), ...rows] }
-      : e))
-  }, [applyIntent, setLog, threadId, context])
+    try {
+      finishApproval(threadId, entryId, outcomes, rows)
+    } catch {
+      setQueueError('Could not save the outcome. Check what ran before continuing.')
+    }
+  }, [applyIntent, threadId, context])
 
-  const handleAI = useCallback(async (command) => {
-    const streamer = getStreamer(settings)
-    if (!streamer) return false
-
-    const userMsg = { role: 'user', content: command }
-    const newHistory = [...aiMessages, userMsg]
-    setAiMessages(newHistory)
-
-    const msgId = push('seducia', '', { streaming: true, startedAt: Date.now() })
+  const runMessage = useCallback(async ({ id: msgId, ai: newHistory }, streamer, abort) => {
     setStreaming(true)
-
-    const abort = new AbortController()
     streamAbortRef.current = abort
+    const settle = (patch, answer) => {
+      if (streamAbortRef.current !== abort) return
+      streamAbortRef.current = null
+      try {
+        finishMessage(threadId, msgId, patch, answer)
+      } catch {
+        setQueueError('Reply kept in memory. Free storage before continuing.')
+      }
+      setStreaming(false)
+    }
     abort.signal.addEventListener('abort', () => {
-      updateLast(msgId, { text: 'Stopped', streaming: false, doneAt: Date.now() })
+      settle({ text: 'Stopped', error: true })
     }, { once: true })
     let full = ''
 
@@ -335,10 +340,8 @@ export default function Seducia({
       }
     } catch (e) {
       if (abort.signal.aborted) return true
-      streamAbortRef.current = null
       full = e.message?.includes('401') ? 'CLI auth failed -- check the selected agent CLI login.' : `AI error: ${e.message}`
-      updateLast(msgId, { text: full, streaming: false, doneAt: Date.now(), error: true })
-      setStreaming(false)
+      settle({ text: full, error: true })
       return true
     }
 
@@ -370,35 +373,60 @@ export default function Seducia({
     }
 
     if (abort.signal.aborted) return true
-    streamAbortRef.current = null
     const finalText = displayText
-    updateLast(msgId, {
+    settle({
+      error: activity.some(row => row.tone === 'fail'),
       text: finalText, streaming: false, engine, activity, doneAt: Date.now(),
       context, approvals: gated.map((intent, i) => ({ key: `${msgId}:${i}`, intent, status: null }))
-    })
-    setStreaming(false)
+    }, full)
 
     // TTS: system voice (ElevenLabs streaming was retired).
     if (voiceEnabled && settings.ttsEnabled) {
       const ttsText = finalText.replace(/ACTION:[^\n]*/g, '').trim()
       speak(ttsText, { rate: settings.ttsRate, pitch: settings.ttsPitch, voiceURI: settings.ttsVoice })
     }
+  }, [context, threadId, settings, scopedTabs, scopedCwd, scope, updateLast, applyIntent, voiceEnabled])
 
-    setAiMessages([...newHistory, { role: 'assistant', content: full }])
-    return true
-  }, [context, settings, aiMessages, setAiMessages, scopedTabs, scopedCwd, scope, push, updateLast, applyIntent, voiceEnabled])
+  useEffect(() => {
+    if (!first || first.running || paused || streamAbortRef.current || queueError) return
+    const streamer = getStreamer(settings)
+    if (!streamer) return
+    try {
+      const job = claimMessage(threadId, context)
+      if (!job) return
+      const abort = new AbortController()
+      runMessage(job, streamer, abort).catch(() => {
+        if (streamAbortRef.current !== abort) return
+        abort.abort()
+        setQueueError('Turn interrupted. Check what ran before continuing.')
+      })
+    } catch {
+      setQueueError('Could not save the queue. No message was sent.')
+    }
+  }, [threadId, thread, first, paused, settings, context, runMessage, queueError, streaming])
 
-  const handle = useCallback(async (input) => {
+  const handle = useCallback(async (input, fromComposer = false) => {
     const command = input.trim()
-    if (!command || streaming) return
-    push('you', command)
-    setValue('')
-
-    // Try the CLI-backed AI path first when an agent bridge is available.
+    if (!command) return
     if (aiEnabled) {
-      await handleAI(command)
+      // Keep the same key for repeated submits of one draft, including a
+      // failed acknowledgement. Editing the draft starts a new submission.
+      if (fromComposer && draft.current?.sent) return
+      const id = (fromComposer && draft.current?.id) || crypto.randomUUID()
+      if (fromComposer) draft.current = { id }
+      try {
+        enqueueMessage(threadId, id, command, context)
+        if (fromComposer) draft.current.sent = true
+        if (fromComposer || command === value.trim()) setValue('')
+        setQueueError('')
+      } catch (error) {
+        setQueueError('Message not saved. ' + error.message)
+      }
       return
     }
+    if (streaming || first) return
+    push('you', command)
+    setValue('')
 
     // Deterministic fallback.
     const intent = parseSharedIntent(command, scopedCwd, dirs)
@@ -412,7 +440,7 @@ export default function Seducia({
     if (voiceEnabled && settings.ttsEnabled) {
       speak(response, { rate: settings.ttsRate, pitch: settings.ttsPitch, voiceURI: settings.ttsVoice })
     }
-  }, [streaming, aiEnabled, scopedCwd, dirs, push, handleAI, applyIntent, voiceEnabled, settings])
+  }, [streaming, aiEnabled, scopedCwd, dirs, push, value, first, context, threadId, applyIntent, voiceEnabled, settings])
 
   // Voice dictation
   const toggleVoice = useCallback(() => {
@@ -427,6 +455,7 @@ export default function Seducia({
     rec.continuous = false
     rec.onresult = (event) => {
       const text = Array.from(event.results).map(r => r[0].transcript).join('')
+      draft.current = null
       setValue(text)
       if (event.results[event.results.length - 1].isFinal && handsFree) {
         handle(text)
@@ -636,21 +665,36 @@ export default function Seducia({
               onResolve={go => resolveApprovals(pending, go)}
             />
           )}
+          {queueError && <div role="alert">{queueError} <button type="button" className="sz-btn" onClick={() => setQueueError('')}>Dismiss</button></div>}
+          {waiting.length > 0 && (
+            <div className="sz-compose-bar" aria-live="polite">
+              <span style={{ minWidth: 0, overflowWrap: 'anywhere', maxHeight: '6em', overflowY: 'auto' }}>
+                {waiting.length} queued{paused ? ' · paused' : ''} · {waiting[0].text}
+              </span>
+              {paused && ['Resume here', 'Discard first'].map((label, i) => (
+                <button key={label} type="button" className="sz-btn" onClick={() => {
+                  try {
+                    manageQueue(threadId, first.id, context, i === 1)
+                    setQueueError('')
+                  } catch { setQueueError('Could not save queue changes.') }
+                }}>{label}</button>
+              ))}
+            </div>
+          )}
           <textarea
             ref={inputRef}
             rows={1}
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={(e) => { draft.current = null; setValue(e.target.value) }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) { e.preventDefault(); handle(value) }
+              if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) { e.preventDefault(); handle(value, true) }
               // Ctrl/⌘ 1–3 run the welcome cards on a fresh chat.
               if (fresh && (e.metaKey || e.ctrlKey) && !e.altKey && /^[123]$/.test(e.key)) {
                 e.preventDefault(); e.stopPropagation()
                 handle(QUICK[Number(e.key) - 1].send)
               }
             }}
-            placeholder={listening ? 'Listening…' : streaming ? 'Seducia is working…' : 'Launch, brief, or ask anything'}
-            disabled={streaming}
+            placeholder={listening ? 'Listening…' : streaming ? 'Queue a follow-up…' : 'Launch, brief, or ask anything'}
             spellCheck={false}
             aria-label="Message Seducia"
           />
@@ -678,14 +722,15 @@ export default function Seducia({
               >
                 <span className="sz-stop-square" />
               </button>
-            ) : (
+            ) : null}
+            {(!streaming || value.trim()) && (
               <button
                 type="button"
                 className="sz-send"
-                onClick={() => handle(value)}
+                onClick={() => handle(value, true)}
                 disabled={!value.trim()}
-                title="Send"
-                aria-label="Send"
+                title={first ? 'Queue message' : 'Send'}
+                aria-label={first ? 'Queue message' : 'Send'}
               >
                 <Icon name="arrowUp" size={15} strokeWidth={2.4} />
               </button>
