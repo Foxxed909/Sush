@@ -253,7 +253,7 @@ export default function Seducia({
 
 
   const updateLast = useCallback((id, patch) => {
-    setLog(prev => prev.map(e => e.id === id ? { ...e, ...patch } : e))
+    setLog(prev => prev.map(e => e.streaming && e.id === id ? { ...e, ...patch } : e))
   }, [setLog])
 
   // Shared executor (same one the orb uses): returns { text, readout? }.
@@ -400,8 +400,8 @@ export default function Seducia({
         abort.abort()
         setQueueError('Turn interrupted. Check what ran before continuing.')
       })
-    } catch {
-      setQueueError('Could not save the queue. No message was sent.')
+    } catch (error) {
+      setQueueError('No message was sent. ' + error.message)
     }
   }, [threadId, thread, first, paused, settings, context, runMessage, queueError, streaming])
 

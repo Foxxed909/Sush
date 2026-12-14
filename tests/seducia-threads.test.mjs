@@ -187,4 +187,74 @@ describe('durable Seducia message queue', () => {
     expect(() => send('a')).toThrow(/history/)
     expect(localStorage.getItem('sush-seducia-threads')).toBe('{broken')
   })
+
+  it('rejects a replay after 200 discards evict the original receipt', () => {
+    send('original')
+    take()
+    done('original')
+    for (let i = 0; i < 200; i++) {
+      send('skip' + i)
+      manageQueue(id, 'skip' + i, 'A', true)
+    }
+    const t = reload()
+    expect(t.receipts.some(r => r.id === 'original')).toBe(false)
+    expect(send('original')).toBe(false)
+    expect(take()).toBeNull()
+    expect(done('original')).toBe(false)
+    expect(activeThread().log.map(e => e.text)).toEqual(['ask original', 'ok'])
+  })
+
+  it('removes discarded text and context from storage while remembering the ID', () => {
+    const submit = () => enqueueMessage(id, 'token', 'private draft', 'private folder')
+    submit()
+    manageQueue(id, 'token', 'private folder', true)
+    const saved = localStorage.getItem('sush-seducia-threads')
+    expect(saved).not.toContain('private draft')
+    expect(saved).not.toContain('private folder')
+    expect(reload().receipts[0].fingerprint).toBeTruthy()
+    expect(submit()).toBe(false)
+    expect(() => enqueueMessage(id, 'token', 'different', 'private folder')).toThrow(/conflict/)
+  })
+
+  it('compacts legacy receipts and removes the old queued title on the next save', () => {
+    const old = { id: 'old', text: 'discarded text', context: 'old directory' }
+    localStorage.setItem('sush-seducia-threads', JSON.stringify({
+      activeId: id, threads: [{ id, title: old.text, log: [], ai: [], receipts: [old] }]
+    }))
+    reload()
+    send('fresh')
+    const saved = localStorage.getItem('sush-seducia-threads')
+    expect(saved).not.toContain(old.text)
+    expect(saved).not.toContain(old.context)
+    expect(enqueueMessage(id, old.id, old.text, old.context)).toBe(false)
+    take()
+    expect(activeThread().title).toBe('ask fresh')
+  })
+
+  it('never rewrites an older reply when a legacy running ID collides', () => {
+    send('a')
+    take()
+    const older = { id: 'a', role: 'seducia', text: 'original' }
+    updateThread(id, t => ({ ...t, log: [older, ...t.log] }))
+    done('a')
+    expect(activeThread().log[0]).toEqual(older)
+    expect(activeThread().log.at(-1).text).toBe('ok')
+  })
+
+  it('rejects IDs that collide with user rows and pending reply IDs', () => {
+    send('a')
+    expect(() => send('ask-a')).toThrow(/conflict/)
+    take()
+    done('a')
+    expect(() => send('ask-a')).toThrow(/conflict/)
+  })
+
+  it('blocks a duplicate already queued by an older build', () => {
+    send('a')
+    updateThread(id, t => ({ ...t, log: [{ id: 'a', role: 'seducia', text: 'old reply' }] }))
+    expect(take).toThrow(/Duplicate queued ID/)
+    expect(activeThread().queue[0].running).toBeFalsy()
+    manageQueue(id, 'a', 'A', true)
+    expect(reload().log[0].text).toBe('old reply')
+  })
 })

@@ -30,6 +30,20 @@ function recoverEntry(e) {
   return e.streaming ? { ...e, streaming: false, text: e.text || '(interrupted)' } : e
 }
 
+// The ID alone blocks replay. This synchronous checksum only distinguishes
+// a retry from an accidental change of payload. It is not a security token.
+function receiptFor({ id, text, context }) {
+  const payload = JSON.stringify([text, context])
+  let a = 2166136261
+  let b = 5381
+  for (let i = 0; i < payload.length; i++) {
+    const unit = payload.charCodeAt(i)
+    a = Math.imul(a ^ unit, 16777619)
+    b = Math.imul(b, 33) ^ unit
+  }
+  return { id, fingerprint: (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36) }
+}
+
 function recoverThread(t) {
   if (!Array.isArray(t.log) || !Array.isArray(t.ai) || (t.queue && !Array.isArray(t.queue))) {
     throw new Error('Missing thread history')
@@ -37,7 +51,7 @@ function recoverThread(t) {
   const queue = t.queue || []
   const interrupted = queue[0]?.running
   const log = (t.log || []).map(e => {
-    if (interrupted && e.id === queue[0].id) {
+    if (interrupted && e.streaming && e.id === queue[0].id) {
       return { ...e, streaming: false, error: true,
         text: 'Interrupted. Check what ran before retrying. This message was not replayed.' }
     }
@@ -45,7 +59,9 @@ function recoverThread(t) {
   })
   // Never send on startup, even when the previous process died before dispatch.
   const waiting = interrupted ? queue.slice(1) : queue
-  return { ...t, log, queue: waiting, held: !!waiting.length }
+  const receipts = (t.receipts || []).map(r => r.text !== undefined ? receiptFor(r) : r)
+  const title = !log.length && receipts.length ? '' : t.title
+  return { ...t, title, receipts, log, queue: waiting, held: !!waiting.length }
 }
 
 // Detect stale snapshots (including another window saving between turns).
@@ -92,7 +108,7 @@ function save(s) {
   if (snapshot !== undefined && localStorage.getItem(KEY) !== snapshot) {
     throw new Error('Chat history changed elsewhere. Reload before sending.')
   }
-  const threads = retain(s.threads.filter(t => t.log.length || t.queue?.length))
+  const threads = retain(s.threads.filter(t => t.log.length || t.queue?.length || t.receipts?.length))
     .map(t => ({
       ...t,
       log: t.log.filter((e, i) => i >= t.log.length - MAX_LOG || e.streaming ||
@@ -123,7 +139,7 @@ export function finishApproval(threadId, entryId, outcomes, rows) {
   const t = get().threads.find(x => x.id === threadId)
   if (!t) return
   const blocked = [...outcomes.values()].some(status => status !== 'approved')
-  const log = t.log.map(e => e.id === entryId
+  const log = t.log.map(e => e.id === entryId && e.approvals?.length
     ? { ...e, approvals: e.approvals.map(a => ({ ...a, status: a.status === 'dispatching' ? (outcomes.get(a.key) || 'skipped') : a.status })), activity: [...(e.activity || []), ...rows] }
     : e)
   commit(t, { log, held: t.held || (blocked && !!t.queue?.length) }, true)
@@ -230,16 +246,22 @@ export function enqueueMessage(threadId, id, text, context) {
   const t = activeThread()
   if (t.id !== threadId || !id || !text.trim()) throw new Error('Check the active conversation.')
   const queue = t.queue || []
-  const existing = queue.find(m => m.id === id) || t.receipts?.find(m => m.id === id)
+  const item = { id, text, context }
+  const receipt = receiptFor(item)
+  const existing = t.receipts?.find(r => r.id === id)
   if (existing) {
-    if (existing.text !== text || existing.context !== context) throw new Error('Message ID conflict.')
+    if (existing.fingerprint !== receipt.fingerprint) throw new Error('Message ID conflict.')
     return false
   }
+  // A burst of discarded drafts can evict a receipt long before the log row.
+  if (queue.some(m => m.id === id) || t.log.some(e => e.role === 'seducia' && e.id === id)) return false
+  const askId = 'ask-' + id
+  if (queue.some(m => m.id === askId || 'ask-' + m.id === id) ||
+      t.log.some(e => e.id === id || e.id === askId)) throw new Error('Message ID conflict.')
   if (queue.length >= 50) throw new Error('Queue full. Wait or remove a message.')
-  const item = { id, text, context }
   // Keep receipts independently of transcript trimming, including interrupted turns.
-  commit(t, { title: t.title || titleFrom(text), queue: [...queue, item],
-    receipts: [...(t.receipts || []), item].slice(-MAX_LOG) })
+  commit(t, { queue: [...queue, item],
+    receipts: [...(t.receipts || []), receipt].slice(-MAX_LOG) })
   return true
 }
 
@@ -247,9 +269,13 @@ export function claimMessage(threadId, context) {
   const t = activeThread()
   const item = t.queue?.[0]
   if (t.id !== threadId || !item || item.running || t.held || awaitingDecision(t) || item.context !== context) return null
+  // Also guard jobs saved by older builds before the enqueue check existed.
+  if (t.log.some(e => e.id === item.id || e.id === 'ask-' + item.id)) {
+    throw new Error('Duplicate queued ID. Discard this message.')
+  }
   // Keep an unanswered prompt out of future model calls after Stop or a crash.
   const ai = [...t.ai, { role: 'user', content: item.text }]
-  commit(t, { queue: [{ ...item, running: true }, ...t.queue.slice(1)],
+  commit(t, { title: t.title || titleFrom(item.text), queue: [{ ...item, running: true }, ...t.queue.slice(1)],
     log: [...t.log, { id: 'ask-' + item.id, role: 'you', text: item.text },
       { id: item.id, role: 'seducia', text: '', streaming: true, startedAt: Date.now() }] })
   return { id: item.id, ai }
@@ -260,7 +286,7 @@ export function finishMessage(threadId, id, patch, answer) {
   const item = t?.queue?.[0]
   if (!item?.running || item.id !== id) return false
   const queue = t.queue.slice(1)
-  const log = t.log.map(e => e.id === id ? { ...e, ...patch, streaming: false, doneAt: Date.now() } : e)
+  const log = t.log.map(e => e.streaming && e.id === id ? { ...e, ...patch, streaming: false, doneAt: Date.now() } : e)
   const ai = answer == null ? t.ai : [...t.ai, { role: 'user', content: item.text }, { role: 'assistant', content: answer }]
   commit(t, { queue, log, ai, held: !!queue.length && !!patch.error }, true)
   return true
