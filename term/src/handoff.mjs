@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative } from 'node:path'
 import { agentById } from './agents.mjs'
@@ -8,7 +9,7 @@ import { buildHandoffBrief, handoffPointer } from '../../src/renderer/src/lib/ha
 
 // One hand-off for both Sush Terminal (`sush handoff <to>`) and the desktop
 // app (IPC sush:handoff-prepare): read the latest conversation in the folder,
-// build the shared brief, save it under ~/.sush/handoffs, and hand back a
+// build the shared brief, save it under .sush/handoffs, and hand back a
 // one-line pointer for the next agent to read it.
 
 export function latestConversation(cwd, from = null, env = process.env) {
@@ -78,7 +79,7 @@ export function prepareHandoff({ to, from = null, cwd = process.cwd(), env = pro
   mkdirSync(dir, { recursive: true })
   const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const safe = s => String(s || 'agent').replace(/[^\w.-]+/g, '-').slice(0, 24)
-  const file = join(dir, `${stamp}-${safe(source)}-to-${safe(to)}.md`)
-  writeFileSync(file, brief + '\n')
+  const file = join(dir, `${stamp}-${randomUUID()}-${safe(source)}-to-${safe(to)}.md`)
+  writeFileSync(file, brief + '\n', { flag: 'wx', mode: 0o600 })
   return { ok: true, from: source, to, brief, file, pointer: handoffPointer(shownPath(cwd, file), label), transcript: !!conv }
 }
