@@ -102,6 +102,20 @@ describe('durable Seducia message queue', () => {
     expect(take().id).toBe('c')
   })
 
+  it('commits the reply and dequeue together even before the debounce timer', () => {
+    send('a')
+    take()
+    send('b')
+    done('a')
+    const t = reload()
+    expect(t.log.map(e => e.text)).toEqual(['ask a', 'ok'])
+    expect(t.ai.map(m => m.content)).toEqual(['ask a', 'ok'])
+    expect(t.queue.map(m => m.id)).toEqual(['b'])
+    expect(take()).toBeNull()
+    manageQueue(id, 'b', 'A')
+    expect(take().ai.map(m => m.content)).toEqual(['ask a', 'ok', 'ask b'])
+  })
+
   it('prevents cross-thread and cross-terminal dispatch', () => {
     send('a')
     expect(claimMessage(id, 'B')).toBeNull()

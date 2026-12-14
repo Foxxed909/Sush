@@ -417,7 +417,7 @@ export default function Seducia({
       try {
         enqueueMessage(threadId, id, command, context)
         if (fromComposer) draft.current.sent = true
-        if (fromComposer || command === value.trim()) setValue('')
+        if (fromComposer) setValue('')
         setQueueError('')
       } catch (error) {
         setQueueError('Message not saved. ' + error.message)
@@ -440,7 +440,7 @@ export default function Seducia({
     if (voiceEnabled && settings.ttsEnabled) {
       speak(response, { rate: settings.ttsRate, pitch: settings.ttsPitch, voiceURI: settings.ttsVoice })
     }
-  }, [streaming, aiEnabled, scopedCwd, dirs, push, value, first, context, threadId, applyIntent, voiceEnabled, settings])
+  }, [streaming, aiEnabled, scopedCwd, dirs, push, first, context, threadId, applyIntent, voiceEnabled, settings])
 
   // Voice dictation
   const toggleVoice = useCallback(() => {
@@ -458,7 +458,7 @@ export default function Seducia({
       draft.current = null
       setValue(text)
       if (event.results[event.results.length - 1].isFinal && handsFree) {
-        handle(text)
+        handle(text, true)
       }
     }
     rec.onerror = () => setListening(false)
