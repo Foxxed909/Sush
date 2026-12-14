@@ -4,7 +4,7 @@ import { VoiceEngine, speechRecognitionSupported } from '../lib/voice'
 import { applyAction, formatReadout } from '../lib/seduciaActions'
 import { pathLabel, describeSessions, parseIntent } from '../lib/seducia'
 import { agentById } from '../lib/agents'
-import { describeGatedIntent, needsApproval } from '../lib/seduciaSafety'
+import { approvalContext, describeGatedIntent, needsApproval } from '../lib/seduciaSafety'
 
 const INTRO = "I'm Seducia. Say my name or tap the orb, then tell me what to do -- 'build a team here', 'tell claude to run the tests', or 'focus codex'."
 
@@ -129,6 +129,7 @@ export function useSeducia({
   // loop (depth ≤ 2), so "launch 3 codexes, then check on them" really checks.
   const runTurn = useCallback(async (history, depth = 0) => {
     const { settings, scopedTabs, scopedCwd, scope } = stateRef.current
+    const originalContext = approvalContext(scope, scopedCwd, scopedTabs, stateRef.current.controls.activeId)
     const streamer = getStreamer(settings)
     if (!streamer) return false
 
@@ -177,6 +178,11 @@ export function useSeducia({
     const readouts = []
     for (const act of actions) {
       if (abort.signal.aborted) return true
+      const live = stateRef.current
+      if (act?.type === "run" && originalContext !== approvalContext(live.scope, live.scopedCwd, live.scopedTabs, live.controls.activeId)) {
+        feedback.push("Terminal changed. Request the command again.")
+        break
+      }
       if (needsApproval(act) && !approved) {
         feedback.push(`Skipped (not approved): ${describeGatedIntent(act).kind.toLowerCase()} ${describeGatedIntent(act).text}`.trim())
         break
@@ -189,7 +195,7 @@ export function useSeducia({
         break
       }
       if (res?.text && res.text !== display) feedback.push(res.text)
-      if (res?.error) break
+      if (res?.error || res?.pending) { readouts.length = 0; break }
       if (res?.readout?.length) readouts.push(...res.readout)
     }
 

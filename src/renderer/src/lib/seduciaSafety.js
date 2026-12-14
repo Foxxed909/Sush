@@ -78,3 +78,13 @@ export function describeGatedIntent(intent, { label = id => id } = {}) {
       return { kind: String(intent?.type || 'Action'), text: JSON.stringify(intent) }
   }
 }
+
+export function terminalKey(tab) {
+  if (!tab?.id || tab.status === 'exited') return null
+  return JSON.stringify([tab.id, tab.groupId, tab.cwd, tab.sessionRootCwd, tab.workspaceCwd, tab.profileId])
+}
+
+export function approvalContext(scope, cwd, tabs, activeId) {
+  return JSON.stringify([scope?.kind, scope?.groupId, cwd, tabs.map(t => t.id),
+    terminalKey(tabs.find(t => t.id === activeId))])
+}

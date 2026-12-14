@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { splitActions } from '../src/renderer/src/lib/seduciaSafety.js'
+import { approvalContext, splitActions } from '../src/renderer/src/lib/seduciaSafety.js'
 import { streamAgentCli } from '../src/renderer/src/lib/ai.js'
-import { applyAction } from '../src/renderer/src/lib/seduciaActions.js'
+import { dispatchApproved, applyAction } from '../src/renderer/src/lib/seduciaActions.js'
 import { activeThread, claimApproval, __resetSeduciaThreads } from '../src/renderer/src/lib/seduciaThreads.js'
 
 afterEach(() => {
@@ -66,4 +66,61 @@ it('rejects a bad command before dispatch and names the argument', async () => {
   const onRun = vi.fn()
   expect((await applyAction({ type: 'run', input: [] }, { onRun })).text).toContain('run.input')
   expect(onRun).not.toHaveBeenCalled()
+})
+
+function batch(result) {
+  const tabs = ['A', 'B'].map(id => ({ id, cwd: '/same', groupId: 'crew' }))
+  const controls = {
+    activeId: 'B', currentTerminal: () => tabs[1],
+    dispatch: vi.fn(async () => result), showResult: vi.fn(), enqueue: vi.fn()
+  }
+  const items = ['first', 'second'].map(input => ({ intent: { type: 'run', input } }))
+  const run = () => dispatchApproved(items, intent => applyAction(intent, { tabs, controls }), vi.fn())
+  return { tabs, controls, run }
+}
+
+it('rejects approval after switching between terminals in the same folder', async () => {
+  const entry = setup()
+  const { tabs, controls, run } = batch()
+  const context = id => approvalContext({ kind: 'project', groupId: 'crew' }, '/same', tabs, id)
+  entry.context = context('B')
+  expect(claimApproval('a', entry, true, context('A'))).toBe(false)
+  controls.currentTerminal = () => tabs[0]
+  expect(await run()).toBe('failed')
+  expect(controls.dispatch).not.toHaveBeenCalled()
+})
+
+it.each(['error', 'empty', 'cancelled', undefined])('blocks the next command on %s', async type => {
+  const { run, controls } = batch({ type, handled: true })
+  expect(await run()).toBe('failed')
+  expect(controls.dispatch).toHaveBeenCalledExactlyOnceWith('B', 'first')
+})
+
+it('stops on a rejected IPC call', async () => {
+  const { run, controls } = batch()
+  controls.dispatch.mockRejectedValueOnce(new Error('offline'))
+  await expect(run()).rejects.toThrow('offline')
+  expect(controls.dispatch).toHaveBeenCalledTimes(1)
+})
+
+it('runs both after confirmed success', async () => {
+  const { run, controls } = batch({ type: 'success', handled: true })
+  expect(await run()).toBe('approved')
+  expect(controls.dispatch.mock.calls).toEqual([['B', 'first'], ['B', 'second']])
+})
+
+const shell = { type: 'passthrough', action: { name: 'passthrough', input: 'first', cwd: '/same' } }
+it('queues only on the approved tab and holds dependent work', async () => {
+  const { run, controls, tabs } = batch(shell)
+  expect(await run()).toBe('queued')
+  expect(controls.enqueue).toHaveBeenCalledExactlyOnceWith(tabs[1], 'first')
+  expect(controls.dispatch).toHaveBeenCalledTimes(1)
+})
+
+it('rechecks the target after IPC before queuing shell input', async () => {
+  const { run, controls, tabs } = batch(shell)
+  const result = run()
+  controls.currentTerminal = () => tabs[0]
+  expect(await result).toBe('failed')
+  expect(controls.enqueue).not.toHaveBeenCalled()
 })

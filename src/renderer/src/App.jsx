@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import React, { Suspense, useLayoutEffect, useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import StatusIcon, { toneForState } from './components/StatusIcon'
 import ProfileManager, { useProfiles } from './components/ProfileManager'
 import HomeDashboard from './components/HomeDashboard'
@@ -503,8 +503,8 @@ export default function App() {
   }), [])
   useEffect(() => () => worktreeCleanup.dispose(), [worktreeCleanup])
 
-  useEffect(() => { tabsRef.current = tabs }, [tabs])
-  useEffect(() => { activeIdRef.current = activeId }, [activeId])
+  useLayoutEffect(() => { tabsRef.current = tabs }, [tabs])
+  useLayoutEffect(() => { activeIdRef.current = activeId }, [activeId])
 
   // Installed provider CLI capabilities (model flag, resume, reasoning values).
   // Probed once in main and cached per binary, so this is one IPC call at
@@ -1513,7 +1513,7 @@ export default function App() {
     return hit?.groupId || null
   }, [])
 
-  const seduciaControls = useMemo(() => ({
+  const sessionControls = useMemo(() => ({
     closeSessions: (target, groupId) => {
       const matches = liveTargets(target, groupId)
       matches.forEach(t => closeTabRef.current?.(t.id))
@@ -2019,6 +2019,22 @@ export default function App() {
       if (activeIdRef.current) setHandoffSource(activeIdRef.current)
     }
   }, [findOrOpenCwd, queuePtyCommand, recentSessions, duplicateTab, renameTab])
+
+  // Seducia must never resolve a terminal by directory or fall back to tabs[0].
+  const seduciaControls = useMemo(() => ({
+    ...sessionControls,
+    activeId,
+    currentTerminal: () => tabsRef.current.find(t => t.id === activeIdRef.current),
+    dispatch: (tabId, input) => window.sush.runSmartInput({ tabId, input }),
+    enqueue: (tab, input) => {
+      setView('terminal')
+      prompts.enqueue(tab, input)
+    },
+    showResult: result => {
+      setSmartResult(result)
+      if (result.type !== 'error') applySmartAction(result.action, result)
+    }
+  }), [sessionControls, activeId, prompts, applySmartAction])
 
   const runSmartInput = useCallback(async (input) => {
     const command = input.trim()

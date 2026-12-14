@@ -3,14 +3,14 @@ import StatusIcon from './StatusIcon'
 import Icon from './Icons'
 import { accentVars } from '../lib/ui'
 import { getStreamer, parseAIResponse } from '../lib/ai'
-import { applyAction } from '../lib/seduciaActions'
+import { dispatchApproved, applyAction } from '../lib/seduciaActions'
 import SushOrb from './SushOrb'
 import ProviderLogo from './ProviderLogo'
 import { renderMarkdown } from '../lib/markdown'
 import { agentById } from '../lib/agents'
 import { useMicLevel } from '../hooks/useMicLevel'
 import { claimApproval, activeThread, newThread, nextEntryId, updateThread, useSeduciaThreads } from '../lib/seduciaThreads'
-import { describeGatedIntent, splitActions } from '../lib/seduciaSafety'
+import { approvalContext, describeGatedIntent, splitActions } from '../lib/seduciaSafety'
 import { parseIntent as parseSharedIntent, pathLabel as sharedPathLabel } from '../lib/seducia'
 
 const SpeechRecognition = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null
@@ -266,12 +266,12 @@ export default function Seducia({
     const detail = res.readout?.length
       ? res.readout.map(r => `── ${r.label} ──\n${String(r.text || '').slice(-600)}`).join('\n\n')
       : ''
-    return { text: res.text || '', detail, error: res.error }
+    return { text: res.text || '', detail, pending: res.pending, error: res.error }
   }, [scopedTabs, scope, controls, scopedCwd, onPrompt, onFocus, onLaunch, onOpenLauncher, onRun])
 
   // Model-proposed launch/run/close actions wait for a click. Resolving runs
   // (or skips) all of a message's pending actions and logs each as activity.
-  const context = JSON.stringify([scope?.kind, scope?.groupId, scopedCwd, scopedTabs.map(t => t.id)])
+  const context = approvalContext(scope, scopedCwd, scopedTabs, controls.activeId)
   const resolveApprovals = useCallback(async (entry, go) => {
     const entryId = entry.id
     try {
@@ -283,33 +283,28 @@ export default function Seducia({
       window.alert('Could not save your decision. No actions were started.')
       return
     }
-    let status = go ? 'approved' : 'skipped'
+    const outcomes = new Map()
     const pendingItems = (entry?.approvals || []).filter(a => !a.status)
     const rows = []
-    for (const item of pendingItems) {
-      const d = describeGatedIntent(item.intent, { label: id => agentById(id)?.label || id })
-      if (go) {
-        let res
-        try {
-          res = await applyIntent(item.intent)
-          if (res?.error) {
-            status = 'failed'
-            rows.push({ text: res.text, icon: 'x', tone: 'fail' })
-            break
-          }
-        } catch (error) {
-          status = 'unknown'
-          rows.push({ text: 'Batch interrupted. Check what ran before retrying. ' + error.message, icon: 'x', tone: 'fail' })
-          break
-        }
-        const row = activityRow(res) || { text: `${d.kind} ${d.text}`, icon: 'check', tone: 'done' }
-        rows.push(item.intent.type === 'launch' ? { ...row, icon: 'rocket' } : row)
-      } else {
+    if (go) {
+      try {
+        await dispatchApproved(pendingItems, applyIntent, (item, res) => {
+          outcomes.set(item.key, res.error ? 'failed' : res.pending ? 'queued' : 'approved')
+          const row = activityRow(res)
+          if (row) rows.push(res.error ? { ...row, icon: 'x', tone: 'fail' } : row)
+        })
+      } catch (error) {
+        outcomes.set(pendingItems[outcomes.size]?.key, 'unknown')
+        rows.push({ text: 'Batch interrupted. Check what ran before retrying. ' + error.message, icon: 'x', tone: 'fail' })
+      }
+    } else {
+      for (const item of pendingItems) {
+        const d = describeGatedIntent(item.intent, { label: id => agentById(id)?.label || id })
         rows.push({ text: `Skipped: ${d.kind.toLowerCase()} ${d.text}`, icon: 'x', tone: 'fail' })
       }
     }
     setLog(prev => prev.map(e => e.id === entryId
-      ? { ...e, approvals: e.approvals.map(a => ({ ...a, status: a.status === 'dispatching' ? status : a.status })), activity: [...(e.activity || []), ...rows] }
+      ? { ...e, approvals: e.approvals.map(a => ({ ...a, status: a.status === 'dispatching' ? (outcomes.get(a.key) || 'skipped') : a.status })), activity: [...(e.activity || []), ...rows] }
       : e))
   }, [applyIntent, setLog, threadId, context])
 
