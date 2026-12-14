@@ -4,7 +4,7 @@ import { VoiceEngine, speechRecognitionSupported } from '../lib/voice'
 import { applyAction, formatReadout } from '../lib/seduciaActions'
 import { pathLabel, describeSessions, parseIntent } from '../lib/seducia'
 import { agentById } from '../lib/agents'
-import { describeGatedIntent, needsApproval } from '../lib/seduciaSafety'
+import { approvalContext, describeGatedIntent, needsApproval } from '../lib/seduciaSafety'
 
 const INTRO = "I'm Seducia. Say my name or tap the orb, then tell me what to do -- 'build a team here', 'tell claude to run the tests', or 'focus codex'."
 
@@ -119,13 +119,17 @@ export function useSeducia({
     approvalRef.current = entry
     setApproval(entry)
   }), [])
-  useEffect(() => () => approvalRef.current?.resolve(false), [])
+  useEffect(() => () => {
+    abortRef.current?.abort()
+    approvalRef.current?.resolve(false)
+  }, [])
 
   // One AI turn. When the model asks to read session output, the readout is
   // fed back as a hidden user turn and she answers again — a bounded review
   // loop (depth ≤ 2), so "launch 3 codexes, then check on them" really checks.
   const runTurn = useCallback(async (history, depth = 0) => {
     const { settings, scopedTabs, scopedCwd, scope } = stateRef.current
+    const originalContext = approvalContext(scope, scopedCwd, scopedTabs, stateRef.current.controls.activeId)
     const streamer = getStreamer(settings)
     if (!streamer) return false
 
@@ -135,15 +139,20 @@ export function useSeducia({
 
     const abort = new AbortController()
     abortRef.current = abort
+    abort.signal.addEventListener('abort', () => {
+      updateMsg(msgId, { text: 'Stopped', streaming: false, doneAt: Date.now() })
+    }, { once: true })
     let full = ''
     try {
-      const gen = streamer(history.map(m => ({ role: m.role, content: m.content })), { tabs: scopedTabs, activeCwd: scopedCwd, scope })
+      const gen = streamer(history.map(m => ({ role: m.role, content: m.content })), { tabs: scopedTabs, activeCwd: scopedCwd, scope, signal: abort.signal })
       for await (const chunk of gen) {
         if (abort.signal.aborted) break
         full += chunk
         updateMsg(msgId, { text: full.replace(/(?:ACTION|ENGINE):[^\n]*/g, '').trim(), streaming: true })
       }
     } catch (e) {
+      if (abort.signal.aborted) return true
+      abortRef.current = null
       const msg = e.message?.includes('401') ? 'CLI auth failed -- check the selected agent CLI login.' : `AI error: ${e.message}`
       updateMsg(msgId, { text: msg, streaming: false })
       setStreaming(false)
@@ -151,6 +160,7 @@ export function useSeducia({
       return true
     }
 
+    if (abort.signal.aborted) return true
     const { message, actions: parsedActions, engine } = parseAIResponse(full)
     const display = message || full
     // A stopped stream may be cut mid-ACTION line — never execute actions
@@ -167,15 +177,30 @@ export function useSeducia({
     const feedback = []
     const readouts = []
     for (const act of actions) {
+      if (abort.signal.aborted) return true
+      const live = stateRef.current
+      if (act?.type === "run" && originalContext !== approvalContext(live.scope, live.scopedCwd, live.scopedTabs, live.controls.activeId)) {
+        feedback.push("Terminal changed. Request the command again.")
+        break
+      }
       if (needsApproval(act) && !approved) {
         feedback.push(`Skipped (not approved): ${describeGatedIntent(act).kind.toLowerCase()} ${describeGatedIntent(act).text}`.trim())
-        continue
+        break
       }
-      const res = await applyIntent(act)
+      let res
+      try {
+        res = await applyIntent(act)
+      } catch (error) {
+        feedback.push('Error: ' + error.message)
+        break
+      }
       if (res?.text && res.text !== display) feedback.push(res.text)
+      if (res?.error || res?.pending) { readouts.length = 0; break }
       if (res?.readout?.length) readouts.push(...res.readout)
     }
 
+    if (abort.signal.aborted) return true
+    abortRef.current = null
     const finalText = [display, ...feedback].filter(Boolean).join('\n')
     updateMsg(msgId, { text: finalText, streaming: false, engine })
     const nextHistory = [...history, { role: 'assistant', content: full }]

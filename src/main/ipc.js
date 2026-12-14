@@ -262,10 +262,11 @@ function cleanCliOutput(engine, raw) {
 // it only counts next to an HTTP/status word.
 const LIMIT_RE = /(session|usage|rate)\s*limit|limit\s+(reached|exceeded)|too many requests|quota exceeded|\b(status|http|code|error)\b\W{0,3}429\b/i
 
-function runCliEngine(engine, { prompt, cwd }, generation = identityRuntimeGeneration) {
+function runCliEngine(engine, { prompt, cwd, signal }, generation = identityRuntimeGeneration) {
   if (generation !== identityRuntimeGeneration) {
     return Promise.resolve({ ok: false, engine, error: 'Identity changed; request cancelled.' })
   }
+  if (signal?.aborted) return Promise.resolve({ ok: false, cancelled: true, engine })
   const spec = SEDUCIA_ENGINES[engine]
   if (!spec) return Promise.resolve({ ok: false, engine, error: `Unknown AI engine: ${engine}` })
   const bin = resolveExecutable(engine)
@@ -280,6 +281,7 @@ function runCliEngine(engine, { prompt, cwd }, generation = identityRuntimeGener
     const done = (result) => {
       if (!settled) {
         settled = true
+        signal?.removeEventListener('abort', cancel)
         if (child) cliEngineChildren.delete(child)
         clearTimeout(timer)
         resolve(result)
@@ -293,6 +295,11 @@ function runCliEngine(engine, { prompt, cwd }, generation = identityRuntimeGener
     } catch (e) {
       return resolve({ ok: false, engine, error: e.message })
     }
+    const cancel = () => {
+      killProcessTree(child)
+      done({ ok: false, engine, cancelled: true, error: 'Stopped' })
+    }
+    signal?.addEventListener('abort', cancel, { once: true })
     const timer = setTimeout(() => { killProcessTree(child); done({ ok: false, engine, error: `${engine} CLI timed out (${CLI_TIMEOUT_MS / 1000}s).` }) }, CLI_TIMEOUT_MS)
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', d => { stdout += d })
@@ -1872,7 +1879,11 @@ export function registerIpcHandlers(win) {
 
 
   // ── Seducia via local agent CLIs (no API key) ─────────────────────────────
-  ipcMain.handle('sush:seducia-cli', (event, { prompt, cwd, engine, limitPolicy }) => {
+  const seduciaRuns = new Map()
+  ipcMain.on('sush:seducia-cancel', (event, requestId) => {
+    seduciaRuns.get(event.sender.id + '/' + requestId)?.abort()
+  })
+  ipcMain.handle('sush:seducia-cli', async (event, { prompt, cwd, engine, limitPolicy, requestId }) => {
     if (!getActiveUser()) return { ok: false, engine, error: 'Sign in to an identity first.' }
     // A specific-but-unsupported engine (e.g. 'opencode', which has no stdin
     // mode) must NOT silently fall back to claude — that would answer as the
@@ -1890,7 +1901,20 @@ export function registerIpcHandlers(win) {
     const policy = ['never', 'ask', 'auto'].includes(limitPolicy)
       ? limitPolicy
       : (user ? getLimitPolicy(user.id, id) : 'ask')
-    return runCliEngineWithAccounts(id, { prompt: String(prompt ?? ''), cwd }, policy)
+    const opts = { prompt: String(prompt ?? ''), cwd }
+    if (!requestId) return runCliEngineWithAccounts(id, opts, policy)
+    const key = event.sender.id + '/' + requestId
+    if (seduciaRuns.has(key)) return { ok: false, error: 'Duplicate CLI request' }
+    const controller = new AbortController()
+    seduciaRuns.set(key, controller)
+    const stop = () => controller.abort()
+    event.sender.once('destroyed', stop)
+    try {
+      return await runCliEngineWithAccounts(id, { ...opts, signal: controller.signal }, policy)
+    } finally {
+      event.sender.removeListener('destroyed', stop)
+      seduciaRuns.delete(key)
+    }
   })
 
   // ── CLI account slots (multi-account per identity) ────────────────────────

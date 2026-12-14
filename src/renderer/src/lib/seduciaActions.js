@@ -1,7 +1,7 @@
 import { pathLabel, runningTargets, targetName, describeSessions, summarize } from './seducia'
 import { agentById } from './agents'
 import { normalizeEffort, normalizeModel } from './nightlyModels'
-import { sanitizeLaunchAgents } from './seduciaSafety'
+import { terminalKey, sanitizeLaunchAgents } from './seduciaSafety'
 
 // Resolve a launch directory to one that actually exists. The AI guesses at
 // relative paths ("Sandbox\ClaudeSandbox"); guessing wrong used to silently
@@ -40,10 +40,16 @@ async function resolveLaunchCwd(requested, activeCwd) {
 export async function applyAction(intent, ctx) {
   const {
     tabs = [], scope, controls = {}, activeCwd,
-    onLaunch, onRun, onPrompt, onFocus, onOpenLauncher
+    onLaunch, onPrompt, onFocus, onOpenLauncher
   } = ctx
   const groupId = scope?.groupId || undefined
 
+  if (intent?.type === 'run' && (typeof intent.input !== 'string' || !intent.input.trim())) {
+    return { error: true, text: 'Error: run.input must be a non-empty command.' }
+  }
+  if (intent?.type === 'prompt' && (typeof intent.text !== 'string' || !intent.text.trim())) {
+    return { error: true, text: 'Error: prompt.text must be a non-empty message.' }
+  }
   switch (intent?.type) {
     case 'status':
       return { text: describeSessions(tabs) }
@@ -53,7 +59,7 @@ export async function applyAction(intent, ctx) {
       if (!targets.length) {
         return { text: `No ${targetName(intent.target)} running${scope?.kind === 'project' ? ' in this workspace' : ''} -- say "${intent.target === 'all' ? 'build team here' : intent.target + ' here'}" first.` }
       }
-      onPrompt?.({ target: intent.target, text: intent.text, groupId })
+      await onPrompt?.({ target: intent.target, text: intent.text, groupId })
       const where = targets.length > 1 ? ` (${targets.length} sessions)` : ''
       return { text: `Sent to ${targetName(intent.target)}${where}: "${intent.text}"` }
     }
@@ -68,16 +74,16 @@ export async function applyAction(intent, ctx) {
     case 'launch': {
       const resolved = await resolveLaunchCwd(intent.cwd, activeCwd)
       if (!resolved.ok) {
-        return { text: `I couldn't find a directory called "${resolved.requested}" (checked it as given, under the current directory, and under home). Give me the full path and I'll launch there.` }
+        return { error: true, text: `I couldn't find a directory called "${resolved.requested}" (checked it as given, under the current directory, and under home). Give me the full path and I'll launch there.` }
       }
       const cwd = resolved.cwd || scope?.cwd || activeCwd
       // The agent list may have been written by a model: keep only catalogued
       // ids with validated count/model/effort; it can never supply a command.
       const { agents: safeAgents, dropped } = sanitizeLaunchAgents(intent.agents, { lookup: agentById, normalizeModel, normalizeEffort })
       if (!safeAgents.length) {
-        return { text: `I can only launch agents Sush knows about${dropped.length ? ` (couldn't use: ${dropped.join(', ')})` : ''}. Add a custom agent in Settings first.` }
+        return { error: true, text: `I can only launch agents Sush knows about${dropped.length ? ` (couldn't use: ${dropped.join(', ')})` : ''}. Add a custom agent in Settings first.` }
       }
-      onLaunch?.({
+      await onLaunch?.({
         cwd,
         agents: safeAgents,
         groupLabel: intent.groupLabel,
@@ -126,11 +132,10 @@ export async function applyAction(intent, ctx) {
       return { text: 'Opening the launcher.' }
 
     case 'run':
-      onRun?.(intent.input)
-      return { text: `Running "${intent.input}".` }
+      return runOnApprovedTerminal(intent.input.trim(), tabs, controls)
 
     default:
-      return null
+      return { text: 'Error: unsupported action ' + String(intent?.type ?? '(missing type)'), error: true }
   }
 }
 
@@ -139,4 +144,43 @@ export function formatReadout(reads) {
   return '[SESSION OUTPUT]\n' + reads
     .map(r => `## ${r.label} (${r.agentId})\n${r.text || '(no output captured)'}`)
     .join('\n\n')
+}
+
+async function runOnApprovedTerminal(input, tabs, controls) {
+  const key = terminalKey(tabs.find(t => t.id === controls.activeId))
+  const stale = { error: true, text: 'Terminal changed or closed. Request the command again.' }
+  if (!key || terminalKey(controls.currentTerminal?.()) !== key) return stale
+  const result = await controls.dispatch(controls.activeId, input)
+  if (!result?.type || result.type === 'cancelled' || result.type === 'empty') {
+    return { error: true, text: 'Command cancelled or missing a result. Check before retrying.' }
+  }
+  const tab = controls.currentTerminal()
+  if (terminalKey(tab) !== key) {
+    return { error: true, text: 'Terminal changed during dispatch. Check what ran before retrying.' }
+  }
+  if (result.type === 'error') {
+    controls.showResult({ type: 'error', input: result.sensitive ? '[redacted]' : input, output: result.output })
+    return { error: true, text: 'Command failed. Check the command result.' }
+  }
+  if (result.type === 'passthrough' && result.action?.name === 'passthrough' && result.action.input) {
+    controls.enqueue(tab, result.action.input)
+    return { pending: true, text: 'Queued in the terminal. Check completion before requesting further actions.' }
+  }
+  if (result.action?.name === 'passthrough' || result.handled !== true || result.type === 'passthrough') {
+    return { error: true, text: 'Unconfirmed command result. Check before retrying.' }
+  }
+  controls.showResult({ type: result.type, input: result.sensitive ? '[redacted]' : input,
+    output: result.output ?? '', action: result.action })
+  return { text: 'Command completed.' }
+}
+
+// Only a confirmed result permits the next action. Never retry an uncertain write.
+export async function dispatchApproved(items, apply, record) {
+  for (const item of items) {
+    const result = await apply(item.intent) ?? { error: true, text: 'Action returned no result.' }
+    record(item, result)
+    if (result?.error) return 'failed'
+    if (result?.pending) return 'queued'
+  }
+  return 'approved'
 }
