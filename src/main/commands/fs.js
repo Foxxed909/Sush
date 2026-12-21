@@ -143,14 +143,12 @@ export const typeCmd = {
 
 async function getDirSize(dir) {
   let total = 0
-  try {
-    const entries = await readdir(dir, { withFileTypes: true })
-    for (const e of entries) {
-      const full = join(dir, e.name)
-      if (e.isDirectory()) total += await getDirSize(full)
-      else { const s = await stat(full); total += s.size }
-    }
-  } catch {}
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const full = join(dir, e.name)
+    // One unreadable entry (a dangling link, a locked folder) is skipped, not
+    // the rest of the listing. An unreadable root still reaches the caller.
+    try { total += e.isDirectory() ? await getDirSize(full) : (await stat(full)).size } catch {}
+  }
   return total
 }
 

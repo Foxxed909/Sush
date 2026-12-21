@@ -1,11 +1,13 @@
 // Regressions from an independent review: each case failed before its fix.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createOsc7Parser } from '../src/main/osc7.js'
 import { sensitiveWritePath } from '../src/main/fs-guard.js'
 import { dayKey, priceFor, summarize } from '../src/main/finance-core.mjs'
+import { size } from '../src/main/commands/fs.js'
 import { ShellContext } from '../src/main/shell/context.js'
 import { resetSushUserData } from '../src/main/factory-reset.js'
 import { isAppChord } from '../src/renderer/src/lib/keymap.js'
@@ -19,7 +21,7 @@ import { listTerminal } from '../term/src/crew.mjs'
 import { launchAgent } from '../term/src/launch.mjs'
 import { codexItems, findCodexTranscript } from '../term/src/transcripts.mjs'
 import { planCrew, psEncoded } from '../term/src/crewcmd.mjs'
-import { winCommandLine, winQuoteArg } from '../term/src/winquote.mjs'
+import { resolveWinShim, winCommandLine, winQuoteArg } from '../term/src/winquote.mjs'
 
 const posix = process.platform !== 'win32'
 let dir
@@ -59,6 +61,13 @@ describe('main process', () => {
       expect(dayKey(now)).toBe('2026-03-09')
       expect(summarize([], {}, now).yesterdayKey).toBe('2026-03-08')
     } finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz }
+  })
+
+  it.runIf(posix)('sizes a folder past an unreadable entry, and reports a missing one', async () => {
+    symlinkSync(join(dir, 'nowhere'), join(dir, 'a-dangling'))
+    writeFileSync(join(dir, 'b.txt'), 'x'.repeat(500))
+    expect((await size.run([dir], { cwd: dir })).output).toContain('500 B')
+    expect((await size.run(['missing'], { cwd: dir })).output).toContain('cannot read')
   })
 
   it('expands only real aliases', () => {
@@ -218,8 +227,7 @@ describe('Sush Terminal', () => {
     expect(codexItems([msg('developer', 'rules'), msg('user', 'hi'), msg('assistant', 'yo')]).map(i => i.role)).toEqual(['user', 'assistant'])
   })
 
-  it('refuses a hand-off to an unknown agent with a message', async () => {
-    const { spawnSync } = await import('node:child_process')
+  it('refuses a hand-off to an unknown agent with a message', () => {
     const run = spawnSync(process.execPath, [join(process.cwd(), 'term/bin/sush.mjs'), 'handoff', 'nobody'], { encoding: 'utf8', cwd: dir, env: { ...process.env, HOME: dir } })
     expect(run.stdout).toContain('unknown agent: nobody')
     expect(run.stderr).toBe('')
@@ -232,6 +240,39 @@ describe('Sush Terminal', () => {
     expect(winQuoteArg('a\nb')).toBe('^"a^ b^"')
     expect(winCommandLine(['claude', 'x&y'], true)).toBe('claude ^^^"x^^^&y^^^"')
   })
+
+  // The real thing, on the Windows CI runner: what did the program receive?
+  const hostile = ['fix the bug', 'say "hi" & echo pwned', '%PATH% ^ (a) | b > c', "it's; $env:PATH `n", 'ends with \\', '!x!, *?']
+  const echoArgs = () => {
+    const js = join(dir, 'echo.js')
+    writeFileSync(js, 'console.log(JSON.stringify(process.argv.slice(2)))')
+    return js
+  }
+
+  it.runIf(!posix)('delivers hostile prompts intact through cmd.exe, to an exe and an npm shim', () => {
+    const js = echoArgs()
+    writeFileSync(join(dir, 'fakeagent.cmd'), `@ECHO off\r\n"${process.execPath}" "${js}" %*\r\n`)
+    const env = { ...process.env }
+    const pathKey = Object.keys(env).find(k => k.toUpperCase() === 'PATH')
+    env[pathKey] = `${dir};${env[pathKey]}`
+    expect(resolveWinShim('fakeagent', env)).toBe(true)
+    expect(resolveWinShim('node', env)).toBe(false)
+    const shim = spawnSync(winCommandLine(['fakeagent', ...hostile], true), { env, shell: true, encoding: 'utf8' })
+    expect(JSON.parse(shim.stdout)).toEqual(hostile)
+    const exe = spawnSync(winCommandLine(['node', js, ...hostile]), { env, shell: true, encoding: 'utf8' })
+    expect(JSON.parse(exe.stdout)).toEqual(hostile)
+  })
+
+  it.runIf(!posix)('delivers hostile prompts intact through an encoded PowerShell pane', () => {
+    const js = echoArgs()
+    for (const prompt of hostile) {
+      const pane = planCrew({ agents: ['claude'], models: {}, prompt }, { env: {}, platform: 'win32', have: b => b === 'wt' }).panes[0]
+      // Same quoting, but aimed at the echo script instead of sush.
+      const cmd = pane.replace(/^& '.*?' '.*?'/, () => `& '${process.execPath}' '${js}'`)
+      const [bin, , ...args] = psEncoded(cmd)
+      expect(JSON.parse(execFileSync(bin, ['-NoProfile', ...args], { encoding: 'utf8' })).at(-1)).toBe(prompt)
+    }
+  }, 60_000)
 
   it('plans Windows panes in PowerShell, encoded past wt', () => {
     const spec = { agents: ['claude'], models: {}, prompt: `it's; "ok"` }
