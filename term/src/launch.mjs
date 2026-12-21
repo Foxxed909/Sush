@@ -1,3 +1,4 @@
+import { paneRef } from './pane.mjs'
 import { spawn } from 'node:child_process'
 import { constants } from 'node:os'
 import { agentById, commandFor } from './agents.mjs'
@@ -23,7 +24,7 @@ export function launchAgent({ agent, model = null, effort = null, permission = n
     }
     const id = newId()
     const record = {
-      id, agent, label: def.label, model: model || null, effort: effort || null, permission: permission || null, cwd, pid: child.pid, wrapperPid: process.pid,
+      id, agent, label: def.label, model: model || null, effort: effort || null, permission: permission || null, cwd, pid: child.pid, wrapperPid: process.pid, pane: paneRef(env),
       crewId, handoffFrom, resume, prompt: String(prompt || '').split('\n')[0].slice(0, 160)
     }
     // The registry is a convenience: the agent runs even if it can't be written.
