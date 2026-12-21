@@ -28,6 +28,16 @@ describe('pricing', () => {
     // Opus 5.5: 4 in, 20 out, 5 write, 0.2 read per MTok
     expect(costOf(rec({ input: 1e6, output: 1e6, cacheWrite: 1e6, cacheRead: 1e6 }))).toBeCloseTo(29.2, 6)
   })
+  it('charges 1-hour cache writes at 2x input and counts their tokens once', () => {
+    const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 1e6, cache_creation: { ephemeral_5m_input_tokens: 4e5, ephemeral_1h_input_tokens: 6e5 } }
+    const records = parseClaudeTranscript(JSON.stringify({ timestamp: iso(NOW), cwd: '/work/app', message: { id: 'h1', model: 'claude-opus-5-5', usage } }))
+    // 0.4M at $5 and 0.6M at $8
+    expect(costOf(records[0])).toBeCloseTo(6.8, 6)
+    const s = summarize([{ provider: 'claude', slotId: 'default', records }], {}, NOW)
+    expect(s).toMatchObject({ usd: 6.8, tokens: 1e6 })
+    // A user's own 5-minute write price scales the same way.
+    expect(costOf(records[0], { 'claude-opus-5-5': { input: 1, output: 1, cacheWrite: 1 } })).toBeCloseTo(1.36, 6)
+  })
 })
 
 describe('transcript parsing', () => {
