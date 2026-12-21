@@ -25,7 +25,7 @@ const QUIET_MS = 1500
 const BUSY_RE = /esc to interrupt|thinking|working…|working\.\.\.|compiling|building|installing|downloading|generating|running|⠋|⠙|⠹|⠸|⠼|⠴|⠦|⠧|⠇|⠏|▰|▱|◐|◓|◑|◒|↻/i
 
 // An agent pausing to ask the user something. Conservative on purpose.
-const WAITING_RE = /\b(y\/n|\[y\/n\]|\[y\/N\]|\[Y\/n\]|yes\/no|continue\?|proceed\?|overwrite\?|do you want|are you sure|press enter|press any key|\(y\)es|allow\?|approve\?)\s*$/i
+const WAITING_RE = /(?:[[(](?:y\/n|yes\/no)[\])]|\(y\)es|\b(?:y\/n|yes\/no|continue\?|proceed\?|overwrite\?|do you want|are you sure|press enter|press any key|allow\?|approve\?))\s*:?\s*$/i
 
 // A prompt box waiting for free-text input (Claude/Codex-style framed prompt,
 // or a bare interrogative caret at the very end of the buffer).
@@ -35,7 +35,7 @@ const PROMPT_TAIL_RE = /(│\s*>\s*|❯\s*$|›\s*$|\?\s+[^\n]*\s*$)/
 const SHELL_PROMPT_RE = /(PS [^\n]*>\s*$|[^\n]*\$\s*$|[A-Za-z]:\\[^\n]*>\s*$|[^\n]*#\s*$)/
 
 // Surfaced failure signatures.
-const ERROR_RE = /\b(error|traceback|exception|fatal|panic|✖|✗|✘| not recognized| not found|command not found|cannot find|permission denied)\b/i
+const ERROR_RE = /[✖✗✘]|\b(error|traceback|exception|fatal|panic| not recognized| not found|command not found|cannot find|permission denied)\b/i
 
 // Usage/session-limit signatures from the agent CLIs (Claude/Codex). When one
 // of these shows up in a settled session, Sush can offer to switch to another

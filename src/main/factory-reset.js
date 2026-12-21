@@ -3,6 +3,8 @@ import { isAbsolute, parse, relative, resolve } from 'path'
 
 const RESET_TARGETS = [
   'identities',
+  'thread-bridge',
+  'provider-capabilities.json',
   '.legacy-migrations',
   'sush-users.json',
   'sush-scrollback.json',

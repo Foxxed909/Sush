@@ -39,23 +39,27 @@ function appendAlias(content, name, command) {
 export function useAutoAlias(tick, enabled = true) {
   const [suggestion, setSuggestion] = useState(null)
   const aliasesRef = useRef({ keys: new Set(), values: new Set() })
+  // No suggestion until the existing aliases are known, or one already in
+  // .sushrc is offered again on every launch.
+  const [loaded, setLoaded] = useState(false)
 
   const refreshAliases = useCallback(async () => {
     try {
       const res = await window.sush?.sushrcRead?.()
       aliasesRef.current = parseAliases(res?.content || '')
     } catch { /* keep prior snapshot */ }
+    setLoaded(true)
   }, [])
 
   useEffect(() => { refreshAliases() }, [refreshAliases])
 
   useEffect(() => {
-    if (!enabled) { setSuggestion(null); return }
+    if (!enabled || !loaded) { setSuggestion(null); return }
     const cand = pickCandidate(aliasesRef.current.values)
     if (!cand) { setSuggestion(null); return }
     const alias = suggestAliasName(cand.command, aliasesRef.current.keys)
     setSuggestion({ ...cand, alias })
-  }, [tick, enabled])
+  }, [tick, enabled, loaded])
 
   const accept = useCallback(async (aliasName, command) => {
     const name = String(aliasName || '').trim()

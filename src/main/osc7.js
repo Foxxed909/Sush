@@ -1,12 +1,29 @@
+import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 const ESC = '\x1b'
 const BEL = '\x07'
 const MAX_OSC7_CHARS = 16_384
 
+const shortHost = host => String(host || '').toLowerCase().split('.')[0]
+
+// Most shells report file://HOSTNAME/path, which fileURLToPath rejects outside
+// Windows. This machine's name means a local path; another machine's (an ssh
+// session) says nothing about our filesystem. undefined: not a hosted URL.
+function decodeHostedCwd(value) {
+  if (process.platform === 'win32') return undefined
+  let url
+  try { url = new URL(value) } catch { return undefined }
+  if (url.protocol !== 'file:' || !url.hostname) return undefined
+  if (shortHost(url.hostname) !== shortHost(hostname())) return null
+  try { return decodeURIComponent(url.pathname) } catch { return null }
+}
+
 function decodeCwd(value) {
   try { return fileURLToPath(value) }
   catch {
+    const hosted = decodeHostedCwd(value)
+    if (hosted !== undefined) return hosted
     try { return decodeURIComponent(value.replace(/^file:\/+/, '')) }
     catch { return null }
   }

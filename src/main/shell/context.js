@@ -29,7 +29,7 @@ export class ShellContext {
     const first = trimmed.split(/\s+/, 1)[0]
     // Only the alias word is replaced; the rest of the line stays verbatim so
     // quoting and internal spacing in arguments survive expansion.
-    if (this.aliases[first]) return `${this.aliases[first]}${trimmed.slice(first.length)}`.trimEnd()
+    if (Object.hasOwn(this.aliases, first) && this.aliases[first]) return `${this.aliases[first]}${trimmed.slice(first.length)}`.trimEnd()
     return input
   }
 }

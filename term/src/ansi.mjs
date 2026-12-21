@@ -38,7 +38,17 @@ export function padEnd(s, n) { return s + ' '.repeat(Math.max(0, n - width(s))) 
 export function center(s, cols) { return ' '.repeat(Math.max(0, Math.floor((cols - width(s)) / 2))) + s }
 export function truncate(s, n) {
   const plain = stripAnsi(s)
-  return width(plain) <= n ? s : plain.slice(0, Math.max(0, n - 1)) + '…'
+  if (width(plain) <= n) return s
+  // Cut by display width, not code units: CJK and emoji take two columns.
+  let out = ''
+  let used = 0
+  for (const ch of plain) {
+    const w = width(ch)
+    if (used + w > n - 1) break
+    out += ch
+    used += w
+  }
+  return out + '…'
 }
 
 export const screen = {

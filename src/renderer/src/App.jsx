@@ -45,7 +45,7 @@ import JsonViewer from './components/JsonViewer'
 import Icon from './components/Icons'
 import NightlyComposer from './components/NightlyComposer'
 import { nextNeedingTab, threadKey } from './lib/shellSidebar'
-import { setSnooze, toggleMark, useThreadMarks } from './lib/threadMarks'
+import { clearThreadMarks, setSnooze, toggleMark, useThreadMarks } from './lib/threadMarks'
 import { buildAgentCommand, normalizeEffort, normalizeModel, normalizePermission, setProviderCapabilities, supportsResume } from './lib/nightlyModels'
 import { useNightlyProviderMeta } from './hooks/useNightlyProviderMeta'
 import { useOfficeProgress } from './hooks/useOfficeProgress'
@@ -160,6 +160,13 @@ function saveNightlyWorkspaceUi(map) {
 
 let nextTabId = 1
 let nextSessionTag = 1
+// Tag numbers are reused after a restart once their session is closed, so a
+// new session must not inherit the old one's pin, settle or snooze.
+function mintSessionTag() {
+  const tag = `sess-${nextSessionTag++}`
+  clearThreadMarks(tag)
+  return tag
+}
 let nextGroupId = 1
 
 function profileShell(profile) {
@@ -946,7 +953,7 @@ export default function App() {
       // Ctrl+Shift+D → duplicate active tab
       if (ctrl && e.shiftKey && key === 'd') { e.preventDefault(); if (activeIdRef.current) shortcutActionsRef.current.duplicateTab?.(activeIdRef.current) }
       // Ctrl+\ → toggle 2-up split (active + most recent other session)
-      if (ctrl && e.key === '\\') { e.preventDefault(); shortcutActionsRef.current.toggleWorkspaceSplit?.() }
+      if (ctrl && !e.altKey && e.key === '\\') { e.preventDefault(); shortcutActionsRef.current.toggleWorkspaceSplit?.() }
       // Ctrl+T → new tab (Shift variant = reopen-closed, handled separately)
       if (ctrl && key === 't' && !e.shiftKey) { e.preventDefault(); shortcutActionsRef.current.openTab?.(profiles[0]) }
       // Ctrl+W → close active tab
@@ -1415,7 +1422,7 @@ export default function App() {
           permission: spec.agent.permission || null,
           worktree,
           handoffFrom: handoffFrom || null,
-          tag: `sess-${nextSessionTag++}`,
+          tag: mintSessionTag(),
           groupId,
           groupLabel: label,
           label: spec.label
@@ -1442,7 +1449,7 @@ export default function App() {
       openTab(profiles[0], {
         command: spec.command,
         agentId: provider,
-        tag: `sess-${nextSessionTag++}`,
+        tag: mintSessionTag(),
         label: spec.label
       })
     }
@@ -1679,7 +1686,7 @@ export default function App() {
       label,
       groupId,
       groupLabel,
-      tag: `sess-${nextSessionTag++}`
+      tag: mintSessionTag()
     })
     return { ok: true }
   }, [closeTab, openTab, profiles])
@@ -1713,7 +1720,7 @@ export default function App() {
         label,
         groupId,
         groupLabel,
-        tag: `sess-${nextSessionTag++}`
+        tag: mintSessionTag()
       })
       return { ok: true, label: sw.label || null }
     } catch {

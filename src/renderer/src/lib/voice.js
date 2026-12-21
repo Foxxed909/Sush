@@ -25,6 +25,7 @@ export class VoiceEngine {
     this.cfg = {}
     this.state = 'idle'
     this.recorder = null
+    this.starting = null // recorder waiting for the mic to open
     this.capTimer = null
     this.speaking = false
     this.lastSpoken = ''
@@ -48,19 +49,25 @@ export class VoiceEngine {
   // again (finishListening) to stop + transcribe + submit.
   async listenOnce() {
     if (!dictationSupported) { this.on.onError?.('Voice capture is not available in this build.'); return }
-    if (this.recorder) return
+    if (this.recorder || this.starting) return
     // Barge-in: starting to talk cuts Seducia off mid-sentence.
     this.stopSpeaking()
     const rec = new DictationRecorder()
+    this.starting = rec
     try {
       await rec.start()
     } catch (e) {
+      if (this.starting !== rec) return
+      this.starting = null
       const denied = e?.name === 'NotAllowedError' || e?.name === 'SecurityError'
       this.on.onError?.(denied ? 'Microphone permission denied.'
         : e?.name === 'NotFoundError' ? 'No microphone found.' : 'Could not start the microphone.')
       this.setState('idle')
       return
     }
+    // Cancelled or destroyed while the mic was opening: let go of it.
+    if (this.starting !== rec) { rec.cancel(); return }
+    this.starting = null
     this.recorder = rec
     this.setState('listening')
     this.capTimer = setTimeout(() => { if (this.state === 'listening') this.finishListening() }, MAX_CLIP_MS)
@@ -90,6 +97,7 @@ export class VoiceEngine {
 
   cancelListen() {
     this.clearCap()
+    this.starting = null
     const rec = this.recorder
     this.recorder = null
     try { rec?.cancel() } catch {}
@@ -109,7 +117,8 @@ export class VoiceEngine {
   // ---- TTS (cloud voice with system fallback) -----------------------------
   speak(text) {
     const clean = String(text || '').replace(/ACTION:[^\n]*/g, '').replace(/[*_`#>]/g, '').trim()
-    if (!clean) return
+    // Nothing to say (an actions-only reply): the turn is still over.
+    if (!clean) { this.stopSpeaking(); this.setState('idle'); return }
     this.stopSpeaking()
     this.lastSpoken = clean
     this.speaking = true
@@ -181,6 +190,7 @@ export class VoiceEngine {
 
   destroy() {
     this.clearCap()
+    this.starting = null
     this.stopSpeaking()
     try { this.recorder?.cancel() } catch {}
     this.recorder = null

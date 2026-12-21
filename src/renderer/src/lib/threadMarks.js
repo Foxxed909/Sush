@@ -33,6 +33,24 @@ export function toggleMark(kind, key) {
   changed()
 }
 
+// Forget everything marked under a key that is about to name a new thread.
+export function clearThreadMarks(key) {
+  if (!key) return
+  const marks = read()
+  let dirty = false
+  for (const kind of Object.keys(KEYS)) {
+    if (!marks[kind].delete(key)) continue
+    dirty = true
+    try { localStorage.setItem(KEYS[kind], JSON.stringify([...marks[kind]])) } catch {}
+  }
+  if (key in marks.snoozed) {
+    dirty = true
+    delete marks.snoozed[key]
+    try { localStorage.setItem(SNOOZE_KEY, JSON.stringify(marks.snoozed)) } catch {}
+  }
+  if (dirty) changed()
+}
+
 // until: epoch ms, or 0 to snooze until the thread needs you. null wakes it.
 export function setSnooze(key, until) {
   if (!key) return

@@ -56,6 +56,11 @@ const PROVIDERS = {
 const FLOW_TIMEOUT = 180000
 
 let runtimeEpoch = 0
+// Starting or disconnecting one provider must not void another's work in
+// flight: a dropped refresh can lose a single-use token.
+const providerEpochs = new Map()
+const epochOf = provider => `${runtimeEpoch}:${providerEpochs.get(provider) || 0}`
+const bumpProvider = provider => { providerEpochs.set(provider, (providerEpochs.get(provider) || 0) + 1) }
 let active = null   // { provider, server, timer, done, verifier, state, manual, port }
 
 function vaultUser() {
@@ -98,7 +103,8 @@ export async function startConnectFlow({ provider, manual = false } = {}) {
   const userId = getActiveUser()?.id
   if (!userId) return { ok: false, error: 'Sign in to an identity first.' }
   stopActive(false)
-  const epoch = ++runtimeEpoch
+  bumpProvider(provider)
+  const epoch = epochOf(provider)
 
   const state = randomBytes(32).toString('hex')
   const verifier = randomBytes(32).toString('base64url')
@@ -215,7 +221,7 @@ function cancelledResult() {
 }
 
 function flowCurrent(flow) {
-  return flow.epoch === runtimeEpoch && flow.userId === getActiveUser()?.id
+  return flow.epoch === epochOf(flow.provider) && flow.userId === getActiveUser()?.id
 }
 
 async function exchange(code, cfg, flow) {
@@ -305,7 +311,7 @@ export function connectStatus() {
 
 export function disconnectProvider({ provider } = {}) {
   if (!PROVIDERS[provider]) return { ok: false, error: `Unknown provider "${provider}".` }
-  runtimeEpoch += 1
+  bumpProvider(provider)
   if (active?.provider === provider) stopActive(false)
   deleteToken(vaultUser(), vaultKey(provider))
   return { ok: true }
@@ -324,7 +330,7 @@ function freshAccessToken(provider) {
   if (!t) return { error: 'Not connected.' }
   if (!t.expires_at || Date.now() < t.expires_at - 60000) return { token: t.access_token }
   if (!t.refresh_token) return { error: 'Token expired and no refresh token was issued. Reconnect.' }
-  const pending = refreshAccessToken(provider, t, userId, runtimeEpoch)
+  const pending = refreshAccessToken(provider, t, userId, epochOf(provider))
     .finally(() => refreshesInFlight.delete(key))
   refreshesInFlight.set(key, pending)
   return pending
@@ -345,7 +351,7 @@ async function refreshAccessToken(provider, t, userId, epoch) {
       body: cfg.tokenFormat === 'json' ? JSON.stringify(params) : new URLSearchParams(params).toString()
     })
     const tokens = await res.json()
-    if (epoch !== runtimeEpoch || userId !== getActiveUser()?.id) return { error: cancelledResult().error }
+    if (epoch !== epochOf(provider) || userId !== getActiveUser()?.id) return { error: cancelledResult().error }
     if (!tokens?.access_token) return { error: tokens?.error_description || 'Token refresh was rejected. Reconnect.' }
     const saved = persistTokens(provider, tokens, t, userId)
     if (!saved?.ok) return { error: saved?.error || 'Could not store the refreshed token.' }

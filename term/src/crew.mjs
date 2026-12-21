@@ -54,7 +54,11 @@ export function listTerminal({ env = process.env, now = Date.now(), alive = pidA
     let rec
     try { rec = JSON.parse(readFileSync(file, 'utf8')) } catch { continue }
     if (!rec?.id) continue
-    if (!rec.endedAt && rec.pid && !alive(rec.pid) && !(rec.wrapperPid && alive(rec.wrapperPid))) rec.endedAt = now
+    if (!rec.endedAt && rec.pid && !alive(rec.pid) && !(rec.wrapperPid && alive(rec.wrapperPid))) {
+      rec.endedAt = now
+      // Written down, or the day-old sweep below never sees it.
+      try { writeAtomic(file, rec) } catch {}
+    }
     if (rec.endedAt && now - rec.endedAt > 24 * 3600e3) { try { unlinkSync(file) } catch {} continue }
     out.push(rec)
   }

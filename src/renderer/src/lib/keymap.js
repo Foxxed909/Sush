@@ -33,7 +33,8 @@ export function isAppChord(e) {
   if (!ctrl) return false
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
   if (key === 'Tab') return true                                   // MRU switcher
-  if (key === '\\') return true                                    // split toggle (^\ is SIGQUIT — never forward)
+  // AltGr reports as Ctrl+Alt, and is how many European layouts type a backslash.
+  if (key === '\\') return !e.altKey                                    // split toggle (^\ is SIGQUIT — never forward)
   if (key === '?' || (e.shiftKey && key === '/')) return true      // shortcuts help
   if (e.shiftKey) return APP_CTRL_SHIFT.has(key) || key === 'Home' // Home = go home
   if (APP_CTRL.has(key)) return true

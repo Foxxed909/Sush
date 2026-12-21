@@ -7,7 +7,7 @@
 // subscription the user pays the plan price, and comparing the two is the
 // point.
 
-export const PRICES_AS_OF = '2026-11-03'
+export const PRICES_AS_OF = '2026-12-21'
 
 // USD per million tokens: input, output, 5-minute cache write, cache read.
 // Anthropic first-party rates. Matched by longest id prefix, so dated
@@ -18,14 +18,19 @@ export const MODEL_PRICES = {
   'claude-fable-5-1': { input: 10, output: 50, cacheWrite: 12.5, cacheRead: 0.25 },
   'claude-mythos-5-1': { input: 10, output: 50, cacheWrite: 12.5, cacheRead: 0.25 },
   'claude-fable-5': { input: 10, output: 50, cacheWrite: 12.5, cacheRead: 1 },
+  'claude-mythos-5': { input: 10, output: 50, cacheWrite: 12.5, cacheRead: 1 },
+  'claude-opus-5-6': { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   'claude-opus-5-5': { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
   'claude-opus-5': { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
   'claude-opus-4-8': { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
   'claude-opus-4-7': { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
   'claude-opus-4-6': { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
+  'claude-opus-4-5': { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
   'claude-sonnet-5': { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.2 },
   'claude-sonnet-4-6': { input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.3 },
+  'claude-sonnet-4-5': { input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.3 },
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
   'claude-haiku-4-5': { input: 1, output: 5, cacheWrite: 1.25, cacheRead: 0.1 }
 }
@@ -40,9 +45,12 @@ export function priceFor(model, overrides = {}) {
   const tables = [overrides || {}, MODEL_PRICES]
   for (const table of tables) {
     let best = null
+    // A built-in "claude-opus-5" price must not stand in for a different
+    // version such as "claude-opus-5-9"; dated snapshots still match.
+    const otherVersion = k => table === MODEL_PRICES && /^-\d{1,2}(?!\d)/.test(id.slice(k.length))
     for (const key of Object.keys(table)) {
       const k = key.toLowerCase()
-      if ((id === k || id.startsWith(`${k}-`) || id.startsWith(`${k}@`) || id.startsWith(`${k}[`)) && (!best || k.length > best.length)) best = key
+      if ((id === k || id.startsWith(`${k}-`) || id.startsWith(`${k}@`) || id.startsWith(`${k}[`)) && !otherVersion(k) && (!best || k.length > best.length)) best = key
     }
     if (best) {
       const p = table[best]
@@ -201,6 +209,8 @@ const round = n => Math.round(n * 100) / 100
 export function summarize(accounts = [], settings = {}, now = Date.now()) {
   const month = monthKey(now)
   const start = new Date(now); start.setDate(1); start.setHours(0, 0, 0, 0)
+  // Calendar arithmetic: "24 hours ago" can be the wrong day around DST.
+  const yesterday = new Date(now); yesterday.setHours(12, 0, 0, 0); yesterday.setDate(yesterday.getDate() - 1)
   const daysInMonth = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()
   const elapsedDays = Math.max(1, (now - start.getTime()) / 864e5)
   const weekAgo = now - 7 * 864e5
@@ -265,7 +275,7 @@ export function summarize(accounts = [], settings = {}, now = Date.now()) {
     budgetUsd,
     budgetState: budgetUsd == null ? 'none' : usd >= budgetUsd ? 'over' : forecastUsd >= budgetUsd ? 'forecast-over' : usd >= budgetUsd * 0.8 ? 'near' : 'ok',
     todayKey: dayKey(now),
-    yesterdayKey: dayKey(now - 864e5),
+    yesterdayKey: dayKey(yesterday.getTime()),
     daily: dailyRows(daily),
     days: sorted(byDay).sort((a, b) => a.key.localeCompare(b.key)),
     projects: sorted(byProject).slice(0, 8),

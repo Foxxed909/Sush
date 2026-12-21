@@ -130,6 +130,8 @@ function rankSlots(slots) {
   return [...slots].sort((a, b) => {
     const ra = remainingPct(a)
     const rb = remainingPct(b)
+    // A slot known to be used up goes last, even behind never-checked ones.
+    if ((ra === 0) !== (rb === 0)) return ra === 0 ? 1 : -1
     if (ra != null && rb != null && ra !== rb) return rb - ra
     if (ra != null && rb == null) return -1
     if (ra == null && rb != null) return 1

@@ -8,7 +8,7 @@ const execFileAsync = promisify(execFile)
 export const gh = {
   name: 'gh',
   description: 'GitHub CLI commands',
-  usage: 'gh <clone|repo|pr|issue|status> [args...]',
+  usage: 'gh <repo|pr|issue|status> [args...]',
   async run([sub, ...args], ctx) {
     if (!sub) return ok(ghHelp())
     try {
@@ -36,7 +36,7 @@ function ghHelp() {
   return [
     ansi.bold('gh') + ' — GitHub CLI',
     ansi.dim('─'.repeat(40)),
-    `  ${ansi.cyan('gh clone <user/repo>')}    clone a repository`,
+    `  ${ansi.cyan('gh repo clone <repo>')}   clone a repository`,
     `  ${ansi.cyan('gh repo list')}             list your repos`,
     `  ${ansi.cyan('gh repo create')}           create a new repo`,
     `  ${ansi.cyan('gh pr list')}               list open pull requests`,
