@@ -247,7 +247,7 @@ describe('Sush Terminal', () => {
   })
 
   // The real thing, on the Windows CI runner: what did the program receive?
-  const hostile = ['fix the bug', 'say "hi" & echo pwned', '%PATH% ^ (a) | b > c', "it's; $env:PATH `n", 'ends with \\', '!x!, *?']
+  const hostile = ['fix the bug', 'say "hi" & echo pwned', '%PATH% ^ (a) | b > c', "it's; $env:PATH `n", 'ends with \\', 'C:\\dir\\', 'say "x\\" y\\\\', '!x!, *?']
   const echoArgs = () => {
     const js = join(dir, 'echo.js')
     writeFileSync(js, 'console.log(JSON.stringify(process.argv.slice(2)))')
@@ -286,5 +286,9 @@ describe('Sush Terminal', () => {
     expect(plan.panes[0]).toMatch(/^& '/)
     expect(plan.panes[0]).toContain(`'it''s; \\"ok\\"'`)
     expect(Buffer.from(psEncoded(plan.panes[0]).at(-1), 'base64').toString('utf16le')).toBe(plan.panes[0])
+    // PowerShell adds quotes only around arguments with spaces.
+    const pane = prompt => planCrew({ ...spec, prompt }, { env: {}, platform: 'win32', have: () => false }).panes[0]
+    expect(pane('ends with \\').endsWith("'ends with \\\\'")).toBe(true)
+    expect(pane('C:\\dir\\').endsWith("'C:\\dir\\'")).toBe(true)
   })
 })

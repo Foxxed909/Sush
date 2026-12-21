@@ -14,8 +14,14 @@ const has = bin => {
 }
 const shQuote = s => `'${String(s).replace(/'/g, `'\\''`)}'`
 // PowerShell: '' escapes a quote, and Windows PowerShell needs \" for a double
-// quote to survive the hand-over to a native program.
-const psQuote = s => `'${String(s).replace(/(\\*)"/g, '$1$1\\"').replace(/'/g, "''")}'`
+// quote to survive the hand-over to a native program. It also wraps arguments
+// with spaces in "..." without doubling a trailing backslash, which would then
+// escape the closing quote.
+const psQuote = s => {
+  let a = String(s).replace(/(\\*)"/g, '$1$1\\"')
+  if (/\s/.test(a)) a = a.replace(/(\\+)$/, '$1$1')
+  return `'${a.replace(/'/g, "''")}'`
+}
 const quoter = platform => (platform === 'win32' ? psQuote : shQuote)
 const call = platform => (platform === 'win32' ? ['&'] : [])
 // Encoded, so neither wt (which splits on ;) nor a shell re-reads the prompt.
