@@ -35,6 +35,10 @@ export const MODEL_PRICES = {
   'claude-haiku-4-5': { input: 1, output: 5, cacheWrite: 1.25, cacheRead: 0.1 }
 }
 
+// A 1-hour cache write costs 2x input against 1.25x for the 5-minute one the
+// table (and a user's own price) quotes. Claude Code writes 1-hour entries.
+const HOUR_WRITE = 2 / 1.25
+
 const PRICE_KEYS = ['input', 'output', 'cacheWrite', 'cacheRead']
 
 // User overrides win, then the built-in table. Unknown models return null so
@@ -65,8 +69,9 @@ export function priceFor(model, overrides = {}) {
 export function costOf(record, overrides) {
   const p = priceFor(record?.model, overrides)
   if (!p) return null
+  const hour = Math.min(record.cacheWrite1h || 0, record.cacheWrite || 0)
   return ((record.input || 0) * p.input + (record.output || 0) * p.output +
-    (record.cacheWrite || 0) * p.cacheWrite + (record.cacheRead || 0) * p.cacheRead) / 1e6
+    ((record.cacheWrite || 0) - hour + hour * HOUR_WRITE) * p.cacheWrite + (record.cacheRead || 0) * p.cacheRead) / 1e6
 }
 
 function eachObject(text, onObject) {
@@ -107,6 +112,7 @@ export function createClaudeParser() {
         input: u.input_tokens || 0,
         output: u.output_tokens || 0,
         cacheWrite: u.cache_creation_input_tokens || 0,
+        cacheWrite1h: u.cache_creation?.ephemeral_1h_input_tokens || 0, // part of cacheWrite
         cacheRead: u.cache_read_input_tokens || 0
       }
       return tokenSum(rec) > 0 ? rec : null
