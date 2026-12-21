@@ -163,3 +163,15 @@ it('agent match skips runtime options before the package entry point', () => {
   expect(findAgentProcess(session, proc('/usr/bin/node --max-old-space-size=8192 /usr/lib/node_modules/@openai/codex/bin/codex.js --model x'))).toBe(8)
   expect(findAgentProcess(session, proc('/usr/bin/node --no-warnings /projects/codex/index.js'))).toBeNull()
 })
+
+it('agent match skips options whose value is the next argument (#46)', () => {
+  const session = { agentId: 'codex', pid: 7 }
+  const script = '/usr/lib/node_modules/@openai/codex/bin/codex.js'
+  const run = params => findAgentProcess(session, [{ pid: 8, parentPid: 7, name: 'node', command: 'node', params }])
+  expect(run('-r dotenv/config ' + script)).toBe(8)
+  expect(run('--import tsx --enable-source-maps ' + script)).toBe(8)
+  expect(run('--require="C:/x y/hook.js" ' + script)).toBe(8)
+  expect(run(`--require "/x y/hook.js" "${script}"`)).toBe(8)
+  expect(run('/project/index.js ' + script)).toBeNull()
+  expect(run('-r ' + script)).toBeNull()
+})

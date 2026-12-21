@@ -22,6 +22,14 @@ function blank(now = Date.now()) {
   return { id: newId(), title: '', log: [], ai: [], createdAt: now, updatedAt: now }
 }
 
+function recoverEntry(e) {
+  if (e.approvals?.some(a => a.status === 'dispatching')) {
+    return { ...e, error: true, text: e.text + '\nInterrupted during approval. Check what ran before retrying.',
+      approvals: e.approvals.map(a => a.status === 'dispatching' ? { ...a, status: 'unknown' } : a) }
+  }
+  return e.streaming ? { ...e, streaming: false, text: e.text || '(interrupted)' } : e
+}
+
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null')
@@ -29,7 +37,7 @@ function load() {
       // A reply that was streaming when the app closed will never finish.
       const threads = raw.threads.filter(t => t && t.id).map(t => ({
         ...t,
-        log: (t.log || []).map(e => (e.streaming ? { ...e, streaming: false, doneAt: e.doneAt || t.updatedAt, text: e.text || '(interrupted)' } : e))
+        log: (t.log || []).map(recoverEntry)
       }))
       const activeId = threads.some(t => t.id === raw.activeId) ? raw.activeId : threads[0].id
       return { threads, activeId }
@@ -48,17 +56,33 @@ function get() {
   return state
 }
 
+function save(s) {
+  const threads = s.threads
+    .filter(t => t.log.length)
+    .slice(0, MAX_THREADS)
+    .map(t => ({ ...t, log: t.log.slice(-MAX_LOG), ai: t.ai.slice(-MAX_AI) }))
+  localStorage.setItem(KEY, JSON.stringify({ threads, activeId: s.activeId }))
+}
+
+// Commit before dispatch. After a crash we cannot infer whether a command landed.
+export function claimApproval(threadId, entry, go, context) {
+  const s = get()
+  const t = activeThread(s)
+  if (threadId !== t.id || !t.log.includes(entry) || !entry.approvals?.some(a => !a.status)) return false
+  if (go && entry.context !== context) return false
+  const log = t.log.map(e => e !== entry ? e : {
+    ...e, approvals: e.approvals.map(a => a.status ? a : { ...a, status: go ? 'dispatching' : 'skipped' })
+  })
+  const next = { ...s, threads: s.threads.map(x => x === t ? { ...t, log } : x) }
+  save(next)
+  set(next)
+  return true
+}
+
 function persist() {
   clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
-    try {
-      const s = get()
-      const threads = s.threads
-        .filter(t => t.log.length)
-        .slice(0, MAX_THREADS)
-        .map(t => ({ ...t, log: t.log.slice(-MAX_LOG), ai: t.ai.slice(-MAX_AI) }))
-      localStorage.setItem(KEY, JSON.stringify({ threads, activeId: s.activeId }))
-    } catch {}
+    try { save(get()) } catch {}
   }, 400)
 }
 

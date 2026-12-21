@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import React, { Suspense, useLayoutEffect, useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import StatusIcon, { toneForState } from './components/StatusIcon'
 import ProfileManager, { useProfiles } from './components/ProfileManager'
 import HomeDashboard from './components/HomeDashboard'
@@ -45,7 +45,7 @@ import JsonViewer from './components/JsonViewer'
 import Icon from './components/Icons'
 import NightlyComposer from './components/NightlyComposer'
 import { nextNeedingTab, threadKey } from './lib/shellSidebar'
-import { setSnooze, toggleMark, useThreadMarks } from './lib/threadMarks'
+import { clearThreadMarks, setSnooze, toggleMark, useThreadMarks } from './lib/threadMarks'
 import { buildAgentCommand, normalizeEffort, normalizeModel, normalizePermission, setProviderCapabilities, supportsResume } from './lib/nightlyModels'
 import { useNightlyProviderMeta } from './hooks/useNightlyProviderMeta'
 import { useOfficeProgress } from './hooks/useOfficeProgress'
@@ -160,6 +160,13 @@ function saveNightlyWorkspaceUi(map) {
 
 let nextTabId = 1
 let nextSessionTag = 1
+// Tag numbers are reused after a restart once their session is closed, so a
+// new session must not inherit the old one's pin, settle or snooze.
+function mintSessionTag() {
+  const tag = `sess-${nextSessionTag++}`
+  clearThreadMarks(tag)
+  return tag
+}
 let nextGroupId = 1
 
 function profileShell(profile) {
@@ -503,8 +510,8 @@ export default function App() {
   }), [])
   useEffect(() => () => worktreeCleanup.dispose(), [worktreeCleanup])
 
-  useEffect(() => { tabsRef.current = tabs }, [tabs])
-  useEffect(() => { activeIdRef.current = activeId }, [activeId])
+  useLayoutEffect(() => { tabsRef.current = tabs }, [tabs])
+  useLayoutEffect(() => { activeIdRef.current = activeId }, [activeId])
 
   // Installed provider CLI capabilities (model flag, resume, reasoning values).
   // Probed once in main and cached per binary, so this is one IPC call at
@@ -946,7 +953,7 @@ export default function App() {
       // Ctrl+Shift+D → duplicate active tab
       if (ctrl && e.shiftKey && key === 'd') { e.preventDefault(); if (activeIdRef.current) shortcutActionsRef.current.duplicateTab?.(activeIdRef.current) }
       // Ctrl+\ → toggle 2-up split (active + most recent other session)
-      if (ctrl && e.key === '\\') { e.preventDefault(); shortcutActionsRef.current.toggleWorkspaceSplit?.() }
+      if (ctrl && !e.altKey && e.key === '\\') { e.preventDefault(); shortcutActionsRef.current.toggleWorkspaceSplit?.() }
       // Ctrl+T → new tab (Shift variant = reopen-closed, handled separately)
       if (ctrl && key === 't' && !e.shiftKey) { e.preventDefault(); shortcutActionsRef.current.openTab?.(profiles[0]) }
       // Ctrl+W → close active tab
@@ -1415,7 +1422,7 @@ export default function App() {
           permission: spec.agent.permission || null,
           worktree,
           handoffFrom: handoffFrom || null,
-          tag: `sess-${nextSessionTag++}`,
+          tag: mintSessionTag(),
           groupId,
           groupLabel: label,
           label: spec.label
@@ -1442,7 +1449,7 @@ export default function App() {
       openTab(profiles[0], {
         command: spec.command,
         agentId: provider,
-        tag: `sess-${nextSessionTag++}`,
+        tag: mintSessionTag(),
         label: spec.label
       })
     }
@@ -1513,7 +1520,7 @@ export default function App() {
     return hit?.groupId || null
   }, [])
 
-  const seduciaControls = useMemo(() => ({
+  const sessionControls = useMemo(() => ({
     closeSessions: (target, groupId) => {
       const matches = liveTargets(target, groupId)
       matches.forEach(t => closeTabRef.current?.(t.id))
@@ -1679,7 +1686,7 @@ export default function App() {
       label,
       groupId,
       groupLabel,
-      tag: `sess-${nextSessionTag++}`
+      tag: mintSessionTag()
     })
     return { ok: true }
   }, [closeTab, openTab, profiles])
@@ -1713,7 +1720,7 @@ export default function App() {
         label,
         groupId,
         groupLabel,
-        tag: `sess-${nextSessionTag++}`
+        tag: mintSessionTag()
       })
       return { ok: true, label: sw.label || null }
     } catch {
@@ -2019,6 +2026,22 @@ export default function App() {
       if (activeIdRef.current) setHandoffSource(activeIdRef.current)
     }
   }, [findOrOpenCwd, queuePtyCommand, recentSessions, duplicateTab, renameTab])
+
+  // Seducia must never resolve a terminal by directory or fall back to tabs[0].
+  const seduciaControls = useMemo(() => ({
+    ...sessionControls,
+    activeId,
+    currentTerminal: () => tabsRef.current.find(t => t.id === activeIdRef.current),
+    dispatch: (tabId, input) => window.sush.runSmartInput({ tabId, input }),
+    enqueue: (tab, input) => {
+      setView('terminal')
+      prompts.enqueue(tab, input)
+    },
+    showResult: result => {
+      setSmartResult(result)
+      if (result.type !== 'error') applySmartAction(result.action, result)
+    }
+  }), [sessionControls, activeId, prompts, applySmartAction])
 
   const runSmartInput = useCallback(async (input) => {
     const command = input.trim()

@@ -13,6 +13,14 @@ export const MAX_AGENTS_PER_ACTION = 12
 // Only these intents change what is running on the machine.
 const GATED = new Set(['launch', 'run', 'close-session', 'close-workspace'])
 
+// Preserve emission order even if a later read depends on a gated write.
+export function splitActions(actions) {
+  const valid = actions.filter(Boolean)
+  const barrier = valid.findIndex(needsApproval)
+  return barrier < 0 ? { immediate: valid, gated: [] }
+    : { immediate: valid.slice(0, barrier), gated: valid.slice(barrier) }
+}
+
 export function needsApproval(intent) {
   return GATED.has(intent?.type)
 }
@@ -67,6 +75,16 @@ export function describeGatedIntent(intent, { label = id => id } = {}) {
     case 'close-workspace':
       return { kind: 'Close workspace', text: clip(intent.name || 'this workspace', 60) }
     default:
-      return { kind: intent?.type || 'Action', text: '' }
+      return { kind: String(intent?.type || 'Action'), text: JSON.stringify(intent) }
   }
+}
+
+export function terminalKey(tab) {
+  if (!tab?.id || tab.status === 'exited') return null
+  return JSON.stringify([tab.id, tab.groupId, tab.cwd, tab.sessionRootCwd, tab.workspaceCwd, tab.profileId])
+}
+
+export function approvalContext(scope, cwd, tabs, activeId) {
+  return JSON.stringify([scope?.kind, scope?.groupId, cwd, tabs.map(t => t.id),
+    terminalKey(tabs.find(t => t.id === activeId))])
 }

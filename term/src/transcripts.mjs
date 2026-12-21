@@ -102,12 +102,18 @@ export function findCodexTranscript(cwd, { since = 0, env = process.env, days = 
   return best
 }
 
-function readHead(file, bytes = 16 * 1024) {
+// The first line (session_meta) can embed the whole base instructions, so
+// read on until it is complete, within reason.
+function readHead(file, bytes = 16 * 1024, maxBytes = 4 * 1024 * 1024) {
   let fd
   try {
-    const buf = Buffer.alloc(bytes)
     fd = openSync(file, 'r')
-    const n = readSync(fd, buf, 0, bytes, 0)
+    let buf = Buffer.alloc(bytes)
+    let n = readSync(fd, buf, 0, bytes, 0)
+    while (n === buf.length && n < maxBytes && !buf.includes(10)) {
+      buf = Buffer.alloc(buf.length * 4)
+      n = readSync(fd, buf, 0, buf.length, 0)
+    }
     return buf.toString('utf8', 0, n).split('\n').slice(0, 4).map(l => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
   } catch { return [] } finally { if (fd !== undefined) try { closeSync(fd) } catch {} }
 }
@@ -149,8 +155,10 @@ export function codexItems(rows) {
     const p = r?.payload || {}
     if (r?.type === 'response_item' && p.type === 'message') {
       const t = text(p.content)
+      // developer/system messages are instructions, not the agent speaking.
+      if (p.role !== 'user' && p.role !== 'assistant') continue
       if (!t.trim() || /^<(environment_context|user_instructions)/.test(t.trim())) continue
-      items.push({ role: p.role === 'user' ? 'user' : 'assistant', text: t })
+      items.push({ role: p.role, text: t })
     } else if (r?.type === 'response_item' && (p.type === 'function_call' || p.type === 'custom_tool_call' || p.type === 'local_shell_call')) {
       items.push({ role: 'tool', tool: p.name || 'shell', file: null })
     } else if (r?.type === 'event_msg' && p.type === 'task_complete') {

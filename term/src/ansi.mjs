@@ -44,13 +44,16 @@ export function truncate(s, n) {
   const plain = stripAnsi(s)
   if (n <= 0) return ''
   if (width(plain) <= n) return s
-  let kept = '', cells = 0
+  // Cut by display width, not code units: CJK and emoji take two columns.
+  let out = ''
+  let used = 0
   for (const ch of plain) {
-    cells += width(ch)
-    if (cells >= n) break
-    kept += ch
+    const w = width(ch)
+    if (used + w > n - 1) break
+    out += ch
+    used += w
   }
-  return kept + '…'
+  return out + '…'
 }
 
 export const screen = {

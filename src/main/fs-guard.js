@@ -17,6 +17,9 @@ export function sensitiveWritePath(target, home = homedir(), platform = process.
   if (!rel || rel.startsWith('..') || isAbsolute(rel)) return false
   const posix = rel.split(sep).join('/')
   if (STARTUP_FILES.has(posix)) return true
-  if (posix.split('/')[0] === 'Documents' && basename(posix).startsWith('Microsoft.PowerShell_profile')) return true
+  // PowerShell profiles, including a Documents folder redirected to OneDrive.
+  // Lower-cased on both sides: win32 paths were folded above.
+  const lower = posix.toLowerCase()
+  if (/^(onedrive[^/]*\/)?documents\//.test(lower) && /^(microsoft\.[^/]*_)?profile\.ps1$/.test(basename(lower))) return true
   return SENSITIVE_DIRS.some(dir => posix === dir || posix.startsWith(`${dir}/`))
 }

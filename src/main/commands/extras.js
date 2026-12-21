@@ -382,7 +382,8 @@ function getSnippetPath() {
 }
 
 export function loadSnippets() {
-  try { return JSON.parse(readFileSync(getSnippetPath(), 'utf8')) } catch { return {} }
+  // No prototype, so `snippet run constructor` is "not found", not a function.
+  try { return Object.assign(Object.create(null), JSON.parse(readFileSync(getSnippetPath(), 'utf8'))) } catch { return Object.create(null) }
 }
 
 export async function saveSnippets(snips) {

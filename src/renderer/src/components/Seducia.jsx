@@ -3,14 +3,14 @@ import StatusIcon from './StatusIcon'
 import Icon from './Icons'
 import { accentVars } from '../lib/ui'
 import { getStreamer, parseAIResponse } from '../lib/ai'
-import { applyAction } from '../lib/seduciaActions'
+import { dispatchApproved, applyAction } from '../lib/seduciaActions'
 import SushOrb from './SushOrb'
 import ProviderLogo from './ProviderLogo'
 import { renderMarkdown } from '../lib/markdown'
 import { agentById } from '../lib/agents'
 import { useMicLevel } from '../hooks/useMicLevel'
-import { activeThread, newThread, nextEntryId, updateThread, useSeduciaThreads } from '../lib/seduciaThreads'
-import { describeGatedIntent, needsApproval } from '../lib/seduciaSafety'
+import { claimApproval, activeThread, newThread, nextEntryId, updateThread, useSeduciaThreads } from '../lib/seduciaThreads'
+import { approvalContext, describeGatedIntent, splitActions } from '../lib/seduciaSafety'
 import { parseIntent as parseSharedIntent, pathLabel as sharedPathLabel } from '../lib/seducia'
 
 const SpeechRecognition = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null
@@ -67,14 +67,14 @@ function ApprovalBanner({ items, onResolve }) {
       </div>
       {items.map(item => {
         const d = describeGatedIntent(item.intent, { label: id => agentById(id)?.label || id })
-        const ids = item.intent.type === 'launch' ? [...new Set((item.intent.agents || []).map(a => a?.id).filter(id => agentById(id)))] : []
+        const ids = item.intent.type === 'launch' ? [...new Set((Array.isArray(item.intent.agents) ? item.intent.agents : []).map(a => a?.id).filter(id => agentById(id)))] : []
         return (
           <div key={item.key} className="sz-banner-item">
             <span className={`sz-banner-kind is-${item.intent.type}`}>
               {ids.length ? ids.slice(0, 3).map(id => <ProviderLogo key={id} provider={id} size={12} />) : <Icon name={item.intent.type === 'run' ? 'terminal' : 'x'} size={12} />}
               {d.kind}
             </span>
-            <span className={`sz-banner-what${d.mono ? ' is-mono' : ''}`}>{d.text}{d.detail ? <small>{d.detail}</small> : null}</span>
+            <span className={`sz-banner-what${d.mono ? ' is-mono' : ''}`}>{d.text}{d.mono && d.text !== item.intent.input ? <details><summary>Full command</summary><pre>{String(item.intent.input ?? "")}</pre></details> : null}{d.detail ? <small>{d.detail}</small> : null}</span>
           </div>
         )
       })}
@@ -247,8 +247,6 @@ export default function Seducia({
     return id
   }, [setLog])
 
-  const logRef = useRef(log)
-  logRef.current = log
 
   const updateLast = useCallback((id, patch) => {
     setLog(prev => prev.map(e => e.id === id ? { ...e, ...patch } : e))
@@ -268,32 +266,47 @@ export default function Seducia({
     const detail = res.readout?.length
       ? res.readout.map(r => `── ${r.label} ──\n${String(r.text || '').slice(-600)}`).join('\n\n')
       : ''
-    return { text: res.text || '', detail }
+    return { text: res.text || '', detail, pending: res.pending, error: res.error }
   }, [scopedTabs, scope, controls, scopedCwd, onPrompt, onFocus, onLaunch, onOpenLauncher, onRun])
 
   // Model-proposed launch/run/close actions wait for a click. Resolving runs
   // (or skips) all of a message's pending actions and logs each as activity.
-  const resolvingRef = useRef(new Set())
-  const resolveApprovals = useCallback(async (entryId, go) => {
-    if (resolvingRef.current.has(entryId)) return
-    resolvingRef.current.add(entryId)
-    const entry = logRef.current.find(e => e.id === entryId)
+  const context = approvalContext(scope, scopedCwd, scopedTabs, controls.activeId)
+  const resolveApprovals = useCallback(async (entry, go) => {
+    const entryId = entry.id
+    try {
+      if (!claimApproval(threadId, entry, go, context)) {
+        window.alert('This request or workspace has changed. Skip it and ask again.')
+        return
+      }
+    } catch {
+      window.alert('Could not save your decision. No actions were started.')
+      return
+    }
+    const outcomes = new Map()
     const pendingItems = (entry?.approvals || []).filter(a => !a.status)
     const rows = []
-    for (const item of pendingItems) {
-      const d = describeGatedIntent(item.intent, { label: id => agentById(id)?.label || id })
-      if (go) {
-        const res = await applyIntent(item.intent)
-        const row = activityRow(res) || { text: `${d.kind} ${d.text}`, icon: 'check', tone: 'done' }
-        rows.push(item.intent.type === 'launch' ? { ...row, icon: 'rocket' } : row)
-      } else {
+    if (go) {
+      try {
+        await dispatchApproved(pendingItems, applyIntent, (item, res) => {
+          outcomes.set(item.key, res.error ? 'failed' : res.pending ? 'queued' : 'approved')
+          const row = activityRow(res)
+          if (row) rows.push(res.error ? { ...row, icon: 'x', tone: 'fail' } : row)
+        })
+      } catch (error) {
+        outcomes.set(pendingItems[outcomes.size]?.key, 'unknown')
+        rows.push({ text: 'Batch interrupted. Check what ran before retrying. ' + error.message, icon: 'x', tone: 'fail' })
+      }
+    } else {
+      for (const item of pendingItems) {
+        const d = describeGatedIntent(item.intent, { label: id => agentById(id)?.label || id })
         rows.push({ text: `Skipped: ${d.kind.toLowerCase()} ${d.text}`, icon: 'x', tone: 'fail' })
       }
     }
     setLog(prev => prev.map(e => e.id === entryId
-      ? { ...e, approvals: e.approvals.map(a => ({ ...a, status: a.status || (go ? 'approved' : 'skipped') })), activity: [...(e.activity || []), ...rows] }
+      ? { ...e, approvals: e.approvals.map(a => ({ ...a, status: a.status === 'dispatching' ? (outcomes.get(a.key) || 'skipped') : a.status })), activity: [...(e.activity || []), ...rows] }
       : e))
-  }, [applyIntent, setLog])
+  }, [applyIntent, setLog, threadId, context])
 
   const handleAI = useCallback(async (command) => {
     const streamer = getStreamer(settings)
@@ -308,22 +321,28 @@ export default function Seducia({
 
     const abort = new AbortController()
     streamAbortRef.current = abort
+    abort.signal.addEventListener('abort', () => {
+      updateLast(msgId, { text: 'Stopped', streaming: false, doneAt: Date.now() })
+    }, { once: true })
     let full = ''
 
     try {
-      const gen = streamer(newHistory.map(m => ({ role: m.role, content: m.content })), { tabs: scopedTabs, activeCwd: scopedCwd, scope })
+      const gen = streamer(newHistory.map(m => ({ role: m.role, content: m.content })), { tabs: scopedTabs, activeCwd: scopedCwd, scope, signal: abort.signal })
       for await (const chunk of gen) {
         if (abort.signal.aborted) break
         full += chunk
         updateLast(msgId, { text: full.replace(/(?:ACTION|ENGINE):[^\n]*/g, '').trim(), streaming: true })
       }
     } catch (e) {
+      if (abort.signal.aborted) return true
+      streamAbortRef.current = null
       full = e.message?.includes('401') ? 'CLI auth failed -- check the selected agent CLI login.' : `AI error: ${e.message}`
       updateLast(msgId, { text: full, streaming: false, doneAt: Date.now(), error: true })
       setStreaming(false)
       return true
     }
 
+    if (abort.signal.aborted) return true
     const { message, actions: parsedActions, engine } = parseAIResponse(full)
     const displayText = message || full
 
@@ -331,19 +350,31 @@ export default function Seducia({
     // actions parsed out of a partial response.
     const actions = abort.signal.aborted ? [] : parsedActions
 
-    // Gated actions (launch, run, close) wait for a click; the rest apply now.
-    const gated = actions.filter(a => a && needsApproval(a))
+    const { immediate, gated } = splitActions(actions)
     const activity = []
-    for (const act of actions) {
-      if (!act || needsApproval(act)) continue
-      const row = activityRow(await applyIntent(act))
+    for (const act of immediate) {
+      if (abort.signal.aborted) return true
+      let result
+      try {
+        result = await applyIntent(act)
+      } catch (error) {
+        result = { error: true, text: 'Error: ' + error.message }
+      }
+      if (result?.error) {
+        activity.push({ text: result.text, icon: 'x', tone: 'fail' })
+        gated.length = 0
+        break
+      }
+      const row = activityRow(result)
       if (row && row.text !== displayText) activity.push(row)
     }
 
+    if (abort.signal.aborted) return true
+    streamAbortRef.current = null
     const finalText = displayText
     updateLast(msgId, {
       text: finalText, streaming: false, engine, activity, doneAt: Date.now(),
-      approvals: gated.map((intent, i) => ({ key: `${msgId}:${i}`, intent, status: null }))
+      context, approvals: gated.map((intent, i) => ({ key: `${msgId}:${i}`, intent, status: null }))
     })
     setStreaming(false)
 
@@ -355,7 +386,7 @@ export default function Seducia({
 
     setAiMessages([...newHistory, { role: 'assistant', content: full }])
     return true
-  }, [settings, aiMessages, setAiMessages, scopedTabs, scopedCwd, scope, push, updateLast, applyIntent, voiceEnabled])
+  }, [context, settings, aiMessages, setAiMessages, scopedTabs, scopedCwd, scope, push, updateLast, applyIntent, voiceEnabled])
 
   const handle = useCallback(async (input) => {
     const command = input.trim()
@@ -602,7 +633,7 @@ export default function Seducia({
             <ApprovalBanner
               key={pending.id}
               items={pending.approvals.filter(a => !a.status)}
-              onResolve={go => resolveApprovals(pending.id, go)}
+              onResolve={go => resolveApprovals(pending, go)}
             />
           )}
           <textarea

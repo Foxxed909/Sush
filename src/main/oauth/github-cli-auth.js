@@ -50,6 +50,8 @@ export function syncGitHubCliToken({ token, configDir, timeoutMs = 20000 } = {})
         env: { ...process.env, ...spec.env },
         stdio: ['pipe', 'pipe', 'pipe']
       })
+      // gh may exit before reading the token; 'close' reports why.
+      child.stdin.on('error', () => {})
       child.stdin.end(spec.input)
     } catch (e) {
       return done({ ok: false, error: e.message })

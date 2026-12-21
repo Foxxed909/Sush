@@ -28,6 +28,8 @@ export default function Hush({ accent, enabled = true, autoSend = true, onInsert
   const recRef = useRef(null)
   const timersRef = useRef([])
   const capTimerRef = useRef(null)
+  const startingRef = useRef(false)   // mic still opening; a second tap must not open another
+  const goneRef = useRef(false)
   const stateRef = useRef(state)
   stateRef.current = state
 
@@ -81,7 +83,8 @@ export default function Hush({ accent, enabled = true, autoSend = true, onInsert
   }, [clearCap, fail, later, onInsert])
 
   const begin = useCallback(async () => {
-    if (stateRef.current === 'listening' || stateRef.current === 'transcribing') return
+    if (startingRef.current || stateRef.current === 'listening' || stateRef.current === 'transcribing') return
+    startingRef.current = true
     try {
       const cfg = await window.sush?.sttConfigGet?.()
       if (cfg) setLocalStt(cfg.provider === 'local')
@@ -94,7 +97,10 @@ export default function Hush({ accent, enabled = true, autoSend = true, onInsert
       fail(denied ? 'Microphone permission denied — allow it for Sush in your OS settings.'
                   : (e?.name === 'NotFoundError' ? 'No microphone found.' : 'Could not start the microphone.'))
       return
+    } finally {
+      startingRef.current = false
     }
+    if (goneRef.current) { rec.cancel(); return }
     recRef.current = rec
     setErrMsg('')
     setState('listening')
@@ -141,10 +147,15 @@ export default function Hush({ accent, enabled = true, autoSend = true, onInsert
     return () => window.removeEventListener('keydown', onEsc, { capture: true })
   }, [state])
 
-  useEffect(() => () => {
-    clearCap()
-    try { recRef.current?.cancel() } catch {}
-    timersRef.current.forEach(clearTimeout)
+  useEffect(() => {
+    goneRef.current = false
+    const timers = timersRef.current
+    return () => {
+      goneRef.current = true
+      clearCap()
+      try { recRef.current?.cancel() } catch {}
+      timers.forEach(clearTimeout)
+    }
   }, [clearCap])
 
   if (!enabled || !dictationSupported) return null

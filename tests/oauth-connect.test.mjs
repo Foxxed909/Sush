@@ -112,6 +112,19 @@ describe('provider request ownership', () => {
   })
 })
 
+describe('independent providers', () => {
+  beforeEach(() => { state.userId = 'oauth-test-user'; vi.clearAllMocks() })
+  afterEach(() => { cancelConnectFlow(); state.openedUrls.length = 0; state.events.length = 0; vi.unstubAllGlobals() })
+
+  it('disconnecting one provider leaves another provider mid-connect', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({ access_token: 'test-token' }) })))
+    await startConnectFlow({ provider: 'claude', manual: true })
+    const stateValue = new URL(state.openedUrls.at(-1)).searchParams.get('state')
+    disconnectProvider({ provider: 'codex' })
+    expect(await finishConnectFlow({ code: `test-code#${stateValue}` })).toEqual({ ok: true })
+  })
+})
+
 describe('loopback callback with a stray state', () => {
   beforeEach(() => { state.userId = 'oauth-test-user'; vi.clearAllMocks() })
   afterEach(() => { cancelConnectFlow(); state.openedUrls.length = 0; state.events.length = 0; vi.unstubAllGlobals() })

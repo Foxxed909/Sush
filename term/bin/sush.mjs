@@ -98,11 +98,8 @@ async function main(argv) {
   }
   if (args.cmd === 'handoff') {
     const to = args.rest[0]
-    if (!agentById(to) || (args.from && !['claude', 'codex'].includes(args.from))) {
-      say(paint(PINK, 'Usage: sush handoff <agent> [--from claude|codex]'))
-      process.exitCode = 1
-      return
-    }
+    if (!to || (args.from && !['claude', 'codex'].includes(args.from))) { say(paint(PINK, 'Usage: sush handoff <agent> [--from claude|codex]')); process.exitCode = 1; return }
+    if (!agentById(to)) { say(paint(PINK, `unknown agent: ${to}`) + paint(MUTED, `  try: ${AGENTS.map(a => a.id).join(', ')}`)); process.exitCode = 1; return }
     const prep = prepareHandoff({ to, from: args.from })
     if (!prep.ok) { say(paint(PINK, prep.error)); process.exitCode = 1; return }
     say(paint(PINK, `  hand-off ${agentById(prep.from).label} → ${agentById(to).label}`))

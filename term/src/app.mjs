@@ -155,7 +155,7 @@ export function reduce(st, key) {
       const next = modes[(cur + 1) % modes.length]
       return { ...st, permissions: { ...st.permissions, [st.agent]: next || null }, toast: `Permissions: ${permissionLabel(next)}${next === 'full' ? ' (no prompts, no sandbox)' : ''}` }
     }
-    case 'backspace': return { ...st, input: st.input.slice(0, -1), histIdx: -1 }
+    case 'backspace': return { ...st, input: [...st.input].slice(0, -1).join(''), histIdx: -1 }
     case 'ctrl+u': return { ...st, input: '', histIdx: -1 }
     case 'ctrl+w': return { ...st, input: st.input.replace(/\S+\s*$/, ''), histIdx: -1 }
     case 'up': {
@@ -172,12 +172,17 @@ export function reduce(st, key) {
     case '?': return st.input ? { ...st, input: st.input + '?' } : { ...st, overlay: 'help' }
     case 'esc': return { ...st, toast: '' }
     default:
+      if (key.startsWith(TEXT_PREFIX)) return { ...st, input: st.input + key.slice(TEXT_PREFIX.length), histIdx: -1 }
       if (key.length >= 1 && !key.startsWith('ctrl+') && !['enter', 'ctrl+r', 'quit'].includes(key)) {
         return { ...st, input: st.input + key, histIdx: -1 }
       }
       return st
   }
 }
+
+// Marks pasted text that happens to spell a key name, so pasting "quit" types
+// it instead of quitting.
+const TEXT_PREFIX = 'text:'
 
 export function keyName(data) {
   const map = {
@@ -189,6 +194,7 @@ export function keyName(data) {
   if (data.startsWith('\x1b')) return null
   // Pasted text: keep printable characters, flatten newlines.
   const text = data.replace(/[\r\n]+/g, ' ').replace(/[\x00-\x1f\x7f]/g, '')
+  if (text.startsWith(TEXT_PREFIX) || text.startsWith('ctrl+') || Object.values(map).includes(text)) return TEXT_PREFIX + text
   return text || null
 }
 
@@ -223,6 +229,7 @@ export async function runInteractive({ installed, cwd = process.cwd() } = {}) {
       suspend()
       resolve(0)
     }
+    // Whoever runs next owns the terminal; a resize must not paint over it.
     const suspend = () => {
       stdin.off('data', onData)
       process.stdout.off('resize', onResize)
