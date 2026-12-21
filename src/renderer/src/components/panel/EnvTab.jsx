@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Icon from '../Icons'
 import { rgba } from '../../lib/ui'
-import { unquoteEnvValue } from '../../lib/env'
+import { serializeEnv, unquoteEnvValue } from '../../lib/env'
 import { PanelEmpty, TabHeader, copyToClipboard } from './shared'
 
 function EnvManagerTab({ accent, cwd }) {
@@ -69,25 +69,7 @@ function EnvManagerTab({ accent, cwd }) {
 
   useEffect(() => { load() }, [load])
 
-  // Serialize while preserving comments/blank lines and original ordering.
-  const serialize = () => {
-    const live = pairs.filter(p => p.key.trim())
-    const byKey = new Map(live.map(p => [p.key.trim(), p]))
-    const used = new Set()
-    const out = []
-    for (const line of rawLinesRef.current) {
-      const trimmed = line.trim()
-      if (!trimmed || trimmed.startsWith('#')) { out.push(line); continue }
-      const eq = line.indexOf('=')
-      const key = (eq < 0 ? trimmed : line.slice(0, eq).trim())
-      if (byKey.has(key)) { out.push(`${key}=${byKey.get(key).value}`); used.add(key) }
-      // keys removed in the editor are dropped
-    }
-    for (const p of live) {
-      if (!used.has(p.key.trim())) out.push(`${p.key.trim()}=${p.value}`)
-    }
-    return out.join('\n').replace(/\n*$/, '') + '\n'
-  }
+  const serialize = () => serializeEnv(rawLinesRef.current, pairs)
 
   const save = async () => {
     const expectedPath = pathForCwd(cwd)

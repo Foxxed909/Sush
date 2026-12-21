@@ -180,7 +180,8 @@ export function parseIntent(input, activeCwd, dirs = []) {
 
   const agents = []
   for (const agent of allAgents()) {
-    const names = wordsForAgent(agent)
+    // Monograms ("C", "G") would turn `ls -c` or `cd C:\\foo` into a launch.
+    const names = wordsForAgent(agent).filter(name => name.length >= 3)
     let count = 0
     for (const name of names) {
       const needle = escapeRegex(name)

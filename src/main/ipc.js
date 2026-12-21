@@ -313,6 +313,8 @@ function runCliEngine(engine, { prompt, cwd, signal }, generation = identityRunt
         done({ ok: false, engine, error, limitHit: LIMIT_RE.test(error) })
       }
     })
+    // A CLI that exits early breaks the pipe; 'close' above reports it.
+    child.stdin.on('error', () => {})
     try { child.stdin.write(prompt); child.stdin.end() } catch (e) { done({ ok: false, engine, error: e.message }) }
   })
 }
@@ -367,7 +369,7 @@ function runBounded(bin, argv, env, timeoutMs, maxBuf) {
     } catch (e) {
       return done({ error: e.message })
     }
-    timer = setTimeout(() => done({ timedOut: true }), timeoutMs)
+    timer = setTimeout(() => { killProcessTree(child); done({ timedOut: true }) }, timeoutMs)
     child.stdout.on('data', d => { stdout = (stdout + d).slice(-maxBuf) })
     child.stderr.on('data', d => { stderr = (stderr + d).slice(-maxBuf) })
     child.on('error', e => done({ error: e.message }))
@@ -475,11 +477,12 @@ function providerConfigPresent(provider, env) {
     const configHome = env.XDG_CONFIG_HOME || join(home, '.config')
     return existsSync(join(configHome, 'opencode'))
   }
+  if (provider === 'grok') return existsSync(join(home, '.grok'))
   return false
 }
 
 function readCliHealth(provider, env) {
-  const label = provider === 'gemini' ? 'Gemini' : 'OpenCode'
+  const label = { gemini: 'Gemini', opencode: 'OpenCode', grok: 'Grok' }[provider] || provider
   const configured = providerConfigPresent(provider, env)
   const bin = resolveExecutable(provider)
   if (!bin) {
@@ -1302,6 +1305,7 @@ function stopIdentityRuntime({ sync = false, preserveOauthProvider = null } = {}
   stopAllClaudePanelRuns()
   closeAllPtySessions({ sync })
   contexts.clear()
+  threadRoots.clear()
   clearGitHubCache()
   cancelConnectFlow()
   if (preserveOauthProvider !== 'github') cancelGitHubFlow()

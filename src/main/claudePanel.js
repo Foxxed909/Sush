@@ -87,6 +87,9 @@ function probeStreamJson({ env, timeoutMsg, onLine, onClose }) {
     })
     child.on('error', e => done({ ok: false, error: e.message }))
     child.on('close', () => done(onClose()))
+    // A CLI that exits before reading its prompt breaks the pipe. 'close'
+    // reports that; an unhandled stream error would take the app down.
+    child.stdin.on('error', () => {})
     try { child.stdin.write('ping'); child.stdin.end() } catch (e) { done({ ok: false, error: e.message }) }
   })
 }
@@ -227,9 +230,12 @@ export function startClaudePanelRun({ panelId, prompt, cwd, sessionId, permissio
 
   const run = { child, buf: '', generation: identityGeneration }
   runs.set(panelId, run)
+  // A stopped child keeps emitting until it dies, and the panel may already
+  // have a new run by then. Only the panel's current run may speak for it.
+  const isCurrent = () => runs.get(panelId) === run && run.generation === identityGeneration
 
   const handleLine = (line) => {
-    if (run.generation !== identityGeneration) return
+    if (!isCurrent()) return
     const trimmed = line.trim()
     if (!trimmed) return
     let msg
@@ -249,7 +255,7 @@ export function startClaudePanelRun({ panelId, prompt, cwd, sessionId, permissio
   child.stdout.setEncoding('utf8')
 
   child.stdout.on('data', (d) => {
-    if (run.generation !== identityGeneration) return
+    if (!isCurrent()) return
     run.buf += d
     const lines = run.buf.split('\n')
     run.buf = lines.pop()
@@ -259,16 +265,20 @@ export function startClaudePanelRun({ panelId, prompt, cwd, sessionId, permissio
   child.stderr.setEncoding('utf8')
   child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000) })
   child.on('error', (e) => {
+    if (!isCurrent()) return
     runs.delete(panelId)
-    if (run.generation === identityGeneration) emit(panelId, { kind: 'done', ok: false, error: e.message })
+    emit(panelId, { kind: 'done', ok: false, error: e.message })
   })
   child.on('close', (code) => {
+    if (!isCurrent()) return
     if (run.buf.trim()) handleLine(run.buf)
-    if (runs.delete(panelId) && code !== 0 && run.generation === identityGeneration) {
+    runs.delete(panelId)
+    if (code !== 0) {
       emit(panelId, { kind: 'done', ok: false, error: (stderr.trim() || `claude exited with code ${code}`).slice(0, 500) })
     }
   })
 
+  child.stdin.on('error', () => {})
   try {
     child.stdin.write(String(prompt))
     child.stdin.end()

@@ -104,6 +104,9 @@ async function ghFetch(path, { etagKey } = {}) {
     // Stale or revoked token: drop the cache so the next call re-resolves
     // (giving the other source its chance).
     tokenCache = null
+    // Without this a revoked gh login is re-read on every call and the stored
+    // device-flow token never gets its turn.
+    if (resolved.source === 'gh-cli') ghMissAt.set(resolved.userId, Date.now())
     return { ok: false, error: 'not-connected' }
   }
   if ((res.status === 403 || res.status === 429) && res.headers.get('x-ratelimit-remaining') === '0') {

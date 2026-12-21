@@ -96,6 +96,7 @@ async function main(argv) {
   }
   if (args.cmd === 'handoff') {
     const to = args.rest[0]
+    if (!agentById(to)) { say(paint(PINK, `unknown agent: ${to || '(none)'}`) + paint(MUTED, `  try: ${AGENTS.map(a => a.id).join(', ')}`)); process.exitCode = 1; return }
     const prep = prepareHandoff({ to, from: args.from })
     if (!prep.ok) { say(paint(PINK, prep.error)); process.exitCode = 1; return }
     say(paint(PINK, `  hand-off ${agentById(prep.from).label} → ${agentById(to).label}`))

@@ -16,6 +16,7 @@ const TOKEN_URL = 'https://github.com/login/oauth/access_token'
 const SCOPES = GITHUB_DEVICE_SCOPES
 
 let active = null
+let attempt = 0   // bumped by every start and cancel, so a slow device-code reply can tell it was superseded
 
 export async function persistGitHubLogin(userId, token, profile) {
   const stored = saveToken(userId, 'github', token, { login: profile.login, scopes: SCOPES })
@@ -33,6 +34,7 @@ function stopActive(emitCancel) {
 }
 
 export function cancelGitHubFlow() {
+  attempt += 1
   stopActive(true)
   return { ok: true }
 }
@@ -43,6 +45,7 @@ export async function startGitHubFlow({ mode = 'link', userId } = {}) {
     return { ok: false, error: 'GitHub sign-in is not set up yet. Paste an OAuth App client id in Settings > Accounts.' }
   }
   stopActive(false)
+  const current = ++attempt
 
   let data
   try {
@@ -55,6 +58,7 @@ export async function startGitHubFlow({ mode = 'link', userId } = {}) {
   } catch {
     return { ok: false, error: 'Could not reach GitHub. Are you online?' }
   }
+  if (current !== attempt) return { ok: false, error: 'GitHub sign-in was cancelled.' }
   if (!data?.device_code) {
     return { ok: false, error: data?.error_description || 'GitHub rejected the request. Is the client id right and Device Flow enabled on the OAuth App?' }
   }

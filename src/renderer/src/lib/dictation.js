@@ -51,10 +51,17 @@ export class DictationRecorder {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     const mimeType = pickMime()
     this.chunks = []
-    this.rec = new MediaRecorder(this.stream, mimeType ? { mimeType } : undefined)
-    this.rec.ondataavailable = (e) => { if (e.data && e.data.size) this.chunks.push(e.data) }
-    this.startedAt = Date.now()
-    this.rec.start()
+    try {
+      this.rec = new MediaRecorder(this.stream, mimeType ? { mimeType } : undefined)
+      this.rec.ondataavailable = (e) => { if (e.data && e.data.size) this.chunks.push(e.data) }
+      this.startedAt = Date.now()
+      this.rec.start()
+    } catch (e) {
+      // The mic is already open here; never leave it on after a failure.
+      this.rec = null
+      this.releaseStream()
+      throw e
+    }
   }
 
   // Stop and resolve { base64, mime, seconds }, or null when nothing usable was

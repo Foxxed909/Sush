@@ -40,9 +40,12 @@ export function priceFor(model, overrides = {}) {
   const tables = [overrides || {}, MODEL_PRICES]
   for (const table of tables) {
     let best = null
+    // A built-in "claude-opus-5" price must not stand in for a different
+    // version such as "claude-opus-5-9"; dated snapshots still match.
+    const otherVersion = k => table === MODEL_PRICES && /^-\d{1,2}(?!\d)/.test(id.slice(k.length))
     for (const key of Object.keys(table)) {
       const k = key.toLowerCase()
-      if ((id === k || id.startsWith(`${k}-`) || id.startsWith(`${k}@`) || id.startsWith(`${k}[`)) && (!best || k.length > best.length)) best = key
+      if ((id === k || id.startsWith(`${k}-`) || id.startsWith(`${k}@`) || id.startsWith(`${k}[`)) && !otherVersion(k) && (!best || k.length > best.length)) best = key
     }
     if (best) {
       const p = table[best]
@@ -201,6 +204,8 @@ const round = n => Math.round(n * 100) / 100
 export function summarize(accounts = [], settings = {}, now = Date.now()) {
   const month = monthKey(now)
   const start = new Date(now); start.setDate(1); start.setHours(0, 0, 0, 0)
+  // Calendar arithmetic: "24 hours ago" can be the wrong day around DST.
+  const yesterday = new Date(now); yesterday.setHours(12, 0, 0, 0); yesterday.setDate(yesterday.getDate() - 1)
   const daysInMonth = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()
   const elapsedDays = Math.max(1, (now - start.getTime()) / 864e5)
   const weekAgo = now - 7 * 864e5
@@ -265,7 +270,7 @@ export function summarize(accounts = [], settings = {}, now = Date.now()) {
     budgetUsd,
     budgetState: budgetUsd == null ? 'none' : usd >= budgetUsd ? 'over' : forecastUsd >= budgetUsd ? 'forecast-over' : usd >= budgetUsd * 0.8 ? 'near' : 'ok',
     todayKey: dayKey(now),
-    yesterdayKey: dayKey(now - 864e5),
+    yesterdayKey: dayKey(yesterday.getTime()),
     daily: dailyRows(daily),
     days: sorted(byDay).sort((a, b) => a.key.localeCompare(b.key)),
     projects: sorted(byProject).slice(0, 8),
