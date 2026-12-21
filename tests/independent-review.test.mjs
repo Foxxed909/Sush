@@ -44,6 +44,11 @@ describe('main process', () => {
     expect(guard('/home/me/Documents/notes.md')).toBe(false)
   })
 
+  it('prices the current Opus and Sonnet', () => {
+    expect(priceFor('claude-opus-5-6')).toEqual({ input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 })
+    expect(priceFor('claude-sonnet-5-6')).toEqual({ input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 })
+  })
+
   it('does not price an unknown version as its older sibling', () => {
     expect(priceFor('claude-opus-5-9')).toBeNull()
     expect(priceFor('claude-opus-5-20260101')).toEqual(priceFor('claude-opus-5'))
