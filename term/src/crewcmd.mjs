@@ -73,26 +73,36 @@ export function planCrew({ agents, models, efforts = {}, permission = null, prom
 }
 
 export function runCrew(plan, { cwd = process.cwd() } = {}) {
-  const sh = (bin, args) => spawnSync(bin, args, { stdio: 'inherit', cwd })
+  const sh = (bin, args) => {
+    const result = spawnSync(bin, args, { stdio: 'inherit', cwd })
+    if (result.error) console.error(`Could not run ${bin}: ${result.error.message}`)
+    return result.status ?? 1
+  }
   if (plan.kind === 'tmux-inside') {
-    plan.panes.forEach((cmd, i) => {
-      sh('tmux', ['split-window', i === 0 ? '-h' : '-v', '-c', cwd, cmd])
+    for (const [i, cmd] of plan.panes.entries()) {
+      const status = sh('tmux', ['split-window', i === 0 ? '-h' : '-v', '-c', cwd, cmd])
+      if (status) return status
       sh('tmux', ['select-layout', 'tiled'])
-    })
+    }
     return 0
   }
   if (plan.kind === 'tmux-new') {
     const [first, ...rest] = plan.panes
-    sh('tmux', ['new-session', '-d', '-s', plan.session, '-c', cwd, first])
-    for (const cmd of rest) { sh('tmux', ['split-window', '-t', plan.session, '-c', cwd, cmd]); sh('tmux', ['select-layout', '-t', plan.session, 'tiled']) }
+    const created = sh('tmux', ['new-session', '-d', '-s', plan.session, '-c', cwd, first])
+    if (created) return created
+    for (const cmd of rest) {
+      const status = sh('tmux', ['split-window', '-t', plan.session, '-c', cwd, cmd])
+      if (status) return status
+      sh('tmux', ['select-layout', '-t', plan.session, 'tiled'])
+    }
     sh('tmux', ['set-option', '-t', plan.session, 'pane-border-style', 'fg=#5a3a4f'])
     sh('tmux', ['set-option', '-t', plan.session, 'pane-active-border-style', 'fg=#ff6b9d'])
-    return sh('tmux', ['attach', '-t', plan.session]).status ?? 0
+    return sh('tmux', ['attach', '-t', plan.session])
   }
   if (plan.kind === 'wt') {
     const args = ['-w', '0', 'new-tab', '--title', 'Sush crew', '-d', cwd, ...psEncoded(plan.panes[0])]
     plan.panes.slice(1).forEach((cmd, i) => args.push(';', 'split-pane', i % 2 ? '-H' : '-V', '-d', cwd, ...psEncoded(cmd)))
-    return sh('wt', args).status ?? 0
+    return sh('wt', args)
   }
   return null
 }
