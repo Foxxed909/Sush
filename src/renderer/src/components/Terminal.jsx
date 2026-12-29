@@ -79,15 +79,20 @@ export default function Terminal({
 
   useEffect(() => {
     if (!active) return
-    const t = setTimeout(() => { fit(); focus() }, 10)
+    const t = setTimeout(() => { fit(); if (!showSearch) focus() }, 10)
     return () => clearTimeout(t)
-  }, [active, fit, focus])
+  }, [active, fit, focus, showSearch])
 
   // Ctrl+F to open search
   useEffect(() => {
     if (!active) return
     const handler = (e) => {
-      if (e.ctrlKey && e.key === 'f') { e.preventDefault(); setShowSearch(s => !s) }
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        if (e.repeat) return
+        if (showSearch) clearSearch()
+        setShowSearch(!showSearch)
+      }
       if (e.key === 'Escape' && showSearch) { clearSearch(); setShowSearch(false) }
     }
     window.addEventListener('keydown', handler)

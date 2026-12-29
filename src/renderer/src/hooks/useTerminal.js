@@ -434,12 +434,12 @@ export function useTerminal({
 
   const search = useCallback((query, opts = {}) => {
     if (!searchAddonRef.current || !query) return
-    searchAddonRef.current.findNext(query, { incremental: false, ...opts })
+    return searchAddonRef.current.findNext(query, { incremental: false, ...opts })
   }, [])
 
   const searchPrev = useCallback((query, opts = {}) => {
     if (!searchAddonRef.current || !query) return
-    searchAddonRef.current.findPrevious(query, { incremental: false, ...opts })
+    return searchAddonRef.current.findPrevious(query, { incremental: false, ...opts })
   }, [])
 
   const clearSearch = useCallback(() => {
