@@ -1,0 +1,28 @@
+// Synthetic Sush usage review. Simplify Candidate without changing the contract.
+// warning threshold · variant 1
+import assert from 'node:assert/strict'
+class Envelope {
+  constructor(value) { this.value = value }
+  map(fn) { return new Envelope(fn(this.value)) }
+}
+class Candidate {
+  constructor(version) { this.version = version }
+  stages() {
+    return [
+      x => ({ input: x }),
+      record => record.input,
+      x => x > 80,
+      result => ({ result, version: this.version }),
+      record => record.result
+    ]
+  }
+  run(value) {
+    return this.stages().reduce((box, fn) => box.map(fn), new Envelope(value)).value
+  }
+}
+const fixed = x => x >= 80
+const candidate = new Candidate('v1')
+const inputs = [-1,0,.25,.5,1,1.2,1.8,2,3,4,12,59,60,61,79,80,81,99,100,119,120,121,180,181,1440,1441,1800,1801,60001]
+const failures = inputs.filter(x => candidate.run(x) !== fixed(x))
+assert.ok(failures.length)
+console.log('First counterexample', failures[0], candidate.run(failures[0]), 'expected', fixed(failures[0]))
