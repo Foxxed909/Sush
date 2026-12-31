@@ -120,6 +120,29 @@ describe('Sush Terminal crew features', () => {
     expect(none.panes[1]).toContain("--model 'gpt-6.1-sol'")
   })
 
+  it.skipIf(process.platform === 'win32')('returns the tmux error when crew panes cannot start', async () => {
+    const { spawnSync } = await import('node:child_process')
+    const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { fileURLToPath } = await import('node:url')
+    const entry = fileURLToPath(new URL('../term/bin/sush.mjs', import.meta.url))
+    const dir = mkdtempSync(join(tmpdir(), 'sush-tmux-'))
+    try {
+      writeFileSync(join(dir, 'tmux'), '#!/bin/sh\nprintf "tmux-fixture:%s\\n" "$1"\nexit 7\n', { mode: 0o755 })
+      for (const [tmux, firstCommand] of [['fixture', 'split-window'], ['', 'new-session']]) {
+        const result = spawnSync(process.execPath, [entry, 'crew', 'claude', 'codex', '--board'], {
+          encoding: 'utf8', timeout: 5000, env: { ...process.env, PATH: dir + ':' + process.env.PATH, TMUX: tmux, NO_COLOR: '1' }
+        })
+        expect(result.error).toBeUndefined()
+        expect(result.stdout.match(/^tmux-fixture:.*$/gm)).toEqual(['tmux-fixture:' + firstCommand])
+        expect(result.status).toBe(7)
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('notifications ring the bell and wrap OSC for tmux', async () => {
     const { notification } = await import('../term/src/notify.mjs')
     expect(notification('Sush', 'Claude needs you', {})).toMatch(/^\x07\x1b\]9;Sush: Claude needs you\x07/)
