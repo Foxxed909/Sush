@@ -22,6 +22,9 @@ settings, and scrollback all live on your disk.
   summarizes the session and relaunches it on your next available model.
 - **Multi-user identities** — per-user config-dir isolation so two people's
   CLI logins never bleed into each other on a shared machine.
+- **Find in terminal** — press `Ctrl+F` and type to search the current session.
+  Toggle match case or whole words. Use `Enter` or `F3` to advance, hold
+  `Shift` to go back, and press `Esc` to close.
 - **Hunt** — search the output of every open session (and the saved
   scrollback of ones you've closed) at once, live as you type
   (`Ctrl+Shift+F`) or via the `hunt` command.
