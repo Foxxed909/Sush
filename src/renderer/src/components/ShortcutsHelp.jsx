@@ -44,6 +44,7 @@ const SECTIONS = [
       { keys: ['Ctrl', 'Shift', 'B'], label: 'Toggle broadcast mode' },
       { keys: ['Ctrl', 'Shift', 'M'], label: 'Toggle workspace Overview' },
       { keys: ['Ctrl', 'Shift', 'F'], label: 'Hunt — search all session output' },
+      { keys: ['Ctrl', 'Shift', 'Y'], label: 'Replay the active session' },
       { keys: ['Ctrl', 'Shift', 'S'], label: 'Hush voice dictation' },
       { keys: ['Ctrl', 'Shift', 'E'], label: 'Toggle power saver' },
       { keys: ['F2'], label: 'Rename active session' },

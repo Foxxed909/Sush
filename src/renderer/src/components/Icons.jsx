@@ -211,6 +211,10 @@ const PATHS = {
       <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14" />
     </>
   ),
+  play: <path d="M7 4.5v15a1 1 0 0 0 1.53.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 7 4.5z" fill="currentColor" stroke="none" />,
+  pause: <><rect x="5.5" y="4" width="4.5" height="16" rx="1.2" fill="currentColor" stroke="none" /><rect x="14" y="4" width="4.5" height="16" rx="1.2" fill="currentColor" stroke="none" /></>,
+  skipBack: <><path d="M19 5.5v13L9 12z" fill="currentColor" /><line x1="5" y1="5" x2="5" y2="19" /></>,
+  skipForward: <><path d="M5 5.5v13L15 12z" fill="currentColor" /><line x1="19" y1="5" x2="19" y2="19" /></>,
   stop: <rect x="4" y="4" width="16" height="16" rx="2" fill="currentColor" stroke="none" />,
   key: (
     <>

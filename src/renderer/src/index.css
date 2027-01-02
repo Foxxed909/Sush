@@ -3379,3 +3379,136 @@ button.sorb:focus-visible .sorb-core { box-shadow: 0 0 0 3px #fff, 0 0 30px var(
 .mcp-import { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: 11.5px; color: var(--text-4); }
 .mcp-import button { border: 1px solid var(--border-2); background: none; color: var(--text-2); border-radius: var(--r-pill); padding: 3px 10px; font: 600 11px/1.4 var(--font-ui); cursor: pointer; }
 .mcp-import button:hover:not(:disabled) { color: var(--text-1); border-color: var(--accent); }
+
+/* ── Replay (components/Replay.jsx) ─────────────────────────────────────── */
+.rp-scrim { position: fixed; inset: 0; z-index: 2100; display: grid; place-items: center; }
+/* This overlay animates the whole time it plays, and a backdrop blur would be
+   redone on every frame, so it gets a darker, unblurred scrim instead. */
+.sush-scrim.rp-scrim, .sush-sheet.rp-sheet { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.sush-scrim.rp-scrim { background: rgba(6, 4, 10, .82) !important; }
+.rp-sheet { width: min(1240px, 94vw); height: min(820px, 90vh); display: flex; flex-direction: column; overflow: hidden; outline: none; color: var(--text-2); font: 400 12.5px/1.5 var(--font-ui); }
+.rp-sheet em { font-style: normal; }
+.rp-sheet .is-add { color: #5fd3a8; }
+.rp-sheet .is-del, .rp-sheet em.is-error, .rp-prompt em { color: #ff8da0; }
+.rp-sheet button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+.rp-sheet button:focus-visible, .rp-timeline:focus-visible { outline: 2px solid var(--rp-accent); outline-offset: 1px; }
+.rp-flex { flex: 1; }
+
+.rp-head { display: flex; align-items: center; gap: 9px; height: 46px; padding: 0 10px 0 16px; flex-shrink: 0; border-bottom: 1px solid var(--border-1); white-space: nowrap; }
+.rp-head > svg { color: var(--rp-accent); }
+.rp-head strong { color: var(--text-1); font-size: 13.5px; font-weight: 650; }
+.rp-head-session { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rp-head small { color: var(--text-3); font-size: 11.5px; }
+.rp-clock { color: var(--text-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.rp-clock b { color: var(--text-1); font-weight: 600; margin-right: 7px; }
+.rp-sheet .rp-icon { width: 28px; height: 28px; display: grid; place-items: center; flex-shrink: 0; border-radius: 6px; color: var(--text-2); }
+.rp-sheet .rp-icon:hover:not(:disabled) { background: rgba(255,255,255,.07); color: var(--text-1); }
+.rp-sheet button:disabled { opacity: .35; cursor: default; }
+
+.rp-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr) 232px; }
+.rp-side { min-height: 0; overflow: auto; padding: 12px 8px; border-right: 1px solid var(--border-1); }
+.rp-side.is-files { border-right: 0; border-left: 1px solid var(--border-1); }
+.rp-side h3 { margin: 0 8px 8px; color: var(--text-3); font-size: 11px; font-weight: 700; }
+.rp-side h3 small { font-size: 11px; font-weight: 500; margin-left: 4px; }
+.rp-side p { margin: 0 8px; color: var(--text-3); }
+.rp-sheet .rp-prompt { display: block; width: 100%; padding: 7px 8px; margin-bottom: 2px; border-radius: 7px; text-align: left; color: var(--text-3); }
+.rp-prompt span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; overflow-wrap: anywhere; }
+.rp-prompt small { display: block; margin-top: 2px; font-size: 11px; color: var(--text-4); }
+.rp-sheet .rp-prompt:hover { background: rgba(255,255,255,.04); color: var(--text-2); }
+.rp-sheet .rp-prompt.is-active { background: var(--mac-select, rgba(255,255,255,.07)); color: var(--text-1); }
+.rp-prompt.is-active small { color: var(--text-3); }
+
+.rp-sheet .rp-file { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 6px; align-items: baseline; width: 100%; padding: 6px 8px 8px; margin-bottom: 2px; border-radius: 7px; text-align: left; color: var(--text-4); }
+.rp-sheet .rp-file:hover { background: rgba(255,255,255,.04); }
+.rp-sheet .rp-file.is-touched { color: var(--text-1); }
+.rp-sheet .rp-file.is-now { background: var(--mac-select, rgba(255,255,255,.07)); }
+.rp-file-name, .rp-file small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-file em { font: 600 11px/1 var(--font-mono); }
+.rp-file small { grid-column: 1 / -1; font-size: 11px; color: var(--text-4); }
+.rp-track { grid-column: 1 / -1; position: relative; display: block; height: 3px; margin: 6px 3px 0 0; border-radius: 2px; background: rgba(255,255,255,.07); }
+.rp-track b { position: absolute; top: -1px; width: 3px; height: 5px; border-radius: 1px; background: var(--text-4); }
+.rp-track b.is-past { background: var(--rp-accent); }
+
+.rp-stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: rgba(0,0,0,.2); }
+.rp-trail { flex-shrink: 0; padding: 8px 12px 6px; border-bottom: 1px solid var(--border-1); }
+.rp-sheet .rp-trail button { display: flex; align-items: center; gap: 8px; width: 100%; height: 26px; padding: 0 8px; border-radius: 6px; text-align: left; color: var(--text-3); }
+.rp-sheet .rp-trail button:hover { background: rgba(255,255,255,.04); color: var(--text-2); }
+.rp-trail svg { flex-shrink: 0; color: var(--text-4); }
+.rp-trail b { flex-shrink: 0; font-weight: 500; }
+.rp-trail span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-4); }
+.rp-trail em { margin-left: auto; flex-shrink: 0; color: var(--text-3); font-size: 11px; }
+.rp-trail .is-error em { color: #ff8da0; }
+.rp-stage-head { display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 20px; flex-shrink: 0; color: var(--text-2); font-weight: 600; }
+.rp-stage-head svg { color: var(--text-3); }
+.rp-stage-head em { padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.07); color: var(--text-2); font-size: 11px; }
+.rp-stage-head em.is-error { background: rgba(255,107,129,.14); }
+.rp-stage-head small { margin-left: auto; color: var(--text-3); font-size: 11.5px; font-weight: 500; }
+.rp-stage-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 20px 20px; }
+.rp-bubble { width: fit-content; max-width: 88%; margin: 8px 0 0; padding: 14px 18px; border-radius: 16px; background: color-mix(in srgb, var(--rp-accent) 15%, rgba(255,255,255,.04)); color: var(--text-1); font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-reply { font-size: 14px; line-height: 1.65; color: var(--text-1); }
+.rp-term { padding: 14px 16px; border-radius: 10px; background: rgba(0,0,0,.34); box-shadow: inset 0 0 0 1px var(--border-1); font: 400 12.5px/1.6 var(--font-mono); }
+.rp-term-command { color: var(--text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-term-command i { margin-right: 9px; color: var(--rp-accent); font-style: normal; user-select: none; }
+.rp-untyped { color: transparent; user-select: none; }
+.rp-term .rp-untyped { box-shadow: inset 7px 0 0 var(--rp-accent); -webkit-box-decoration-break: slice; }
+.rp-term pre { margin: 9px 0 0; color: var(--text-3); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-stage.is-error .rp-term pre, .rp-reason { color: #ff9fb0; }
+.rp-reason { margin-bottom: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-term-note { padding: 8px 0 0; color: var(--text-4); font: 400 11.5px/1.4 var(--font-ui); }
+.rp-diff { margin-bottom: 12px; border-radius: 10px; overflow: hidden; background: rgba(0,0,0,.34); box-shadow: inset 0 0 0 1px var(--border-1); }
+.rp-diff-head { display: flex; align-items: baseline; gap: 8px; padding: 9px 14px; border-bottom: 1px solid var(--border-1); }
+.rp-diff-head strong { color: var(--text-1); font-weight: 600; }
+.rp-diff-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-4); font-size: 11.5px; }
+.rp-diff-head em { font: 600 11.5px/1 var(--font-mono); }
+.rp-diff-rows { padding: 6px 0; font: 400 12.5px/1.6 var(--font-mono); }
+.rp-row { padding: 0 14px 0 34px; text-indent: -20px; color: var(--text-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-row i { display: inline-block; width: 20px; text-indent: 0; font-style: normal; user-select: none; }
+.rp-sheet .rp-row.is-add { color: #b8f0da; background: rgba(95,211,168,.09); }
+.rp-sheet .rp-row.is-del { color: #ffb3c0; background: rgba(255,107,129,.09); }
+.rp-row.is-gap { color: var(--text-4); font-family: var(--font-ui); font-size: 11.5px; }
+.rp-diff .rp-term-note { padding: 0 14px 10px; }
+.rp-live { display: flex; align-items: center; gap: 7px; margin-top: 16px; color: var(--text-2); font-weight: 600; }
+.rp-live span { width: 7px; height: 7px; border-radius: 50%; background: #5fd3a8; }
+
+.rp-timeline { position: relative; height: 62px; margin: 12px 18px 0; flex-shrink: 0; cursor: pointer; touch-action: none; border-radius: 6px; }
+.rp-wave { position: absolute; inset: 0; pointer-events: none; }
+.rp-wave svg { display: block; width: 100%; height: 100%; }
+.rp-wave path { fill: rgba(255,255,255,.17); }
+.rp-wave path.is-error { fill: rgba(255,107,129,.5); }
+.rp-wave.is-played path { fill: var(--rp-accent); }
+.rp-wave.is-played path.is-error { fill: #ff4d6a; }
+.rp-mark { position: absolute; top: -4px; bottom: -4px; width: 1px; background: rgba(255,255,255,.28); pointer-events: none; }
+.rp-playhead { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; border-radius: 1px; background: #fff; pointer-events: none; }
+.rp-tip { position: absolute; bottom: calc(100% + 9px); max-width: 340px; padding: 5px 9px; border-radius: 7px; background: #241c30; box-shadow: 0 0 0 1px var(--border-2), 0 8px 24px rgba(0,0,0,.45); color: var(--text-2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.rp-tip b { color: var(--text-1); font-weight: 600; }
+
+.rp-controls { display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 16px; flex-shrink: 0; white-space: nowrap; }
+.rp-sheet .rp-play { width: 36px; height: 36px; margin: 0 4px; display: grid; place-items: center; flex-shrink: 0; border-radius: 50%; background: var(--rp-accent); color: #14070d; }
+.rp-sheet .rp-play:hover { filter: brightness(1.08); }
+.rp-count { margin-left: 10px; color: var(--text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rp-left { margin-left: 8px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.rp-sheet .rp-errors { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; margin-right: 8px; border-radius: 7px; color: #ff9fb0; background: rgba(255,107,129,.12); font-weight: 600; }
+.rp-sheet .rp-errors:hover { background: rgba(255,107,129,.2); }
+.rp-speeds { display: flex; padding: 2px; border-radius: 7px; background: var(--mac-fill, rgba(255,255,255,.07)); }
+.rp-sheet .rp-speeds button { min-width: 32px; height: 22px; padding: 0 6px; border-radius: 5px; color: var(--text-3); font-size: 11.5px; font-weight: 600; }
+.rp-sheet .rp-speeds button:hover { color: var(--text-1); }
+.rp-sheet .rp-speeds button.is-active { background: var(--mac-accent-strong, var(--surface-3)); color: #fff; }
+
+.rp-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; color: var(--text-3); }
+.rp-empty strong { color: var(--text-1); font-size: 14px; font-weight: 650; }
+.rp-empty span { max-width: 430px; }
+
+@media (max-width: 1000px) {
+  .rp-body { grid-template-columns: minmax(0, 1fr) 210px; }
+  .rp-side:not(.is-files) { display: none; }
+}
+@media (max-width: 700px) {
+  .rp-body { grid-template-columns: minmax(0, 1fr); }
+  .rp-side.is-files, .rp-head small, .rp-left { display: none; }
+}
+
+/* Thread: the "Replay" button beside each finished work log. */
+.shell-work-top { display: flex; align-items: center; gap: 10px; }
+.shell-work-replay { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; flex-shrink: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); font: 600 12px/1 var(--font-ui); cursor: pointer; }
+.shell-work-replay:hover { background: rgba(255,255,255,.06); color: var(--text-1); }
+.shell-work-replay:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

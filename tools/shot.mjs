@@ -658,6 +658,21 @@ await shot('12-fresh-start')
   }
   if (!(await page.locator('.shell-terminal-layer.is-drawer').count())) throw new Error('Thread mode did not dock the terminal in the drawer')
   await shot('n2-thread')
+  // Replay: a turn's button plays it back; stepping shows the edit as a diff.
+  await page.locator('.shell-work-replay').last().click()
+  await page.locator('.rp-count').waitFor({ state: 'visible', timeout: 5000 })
+  await page.keyboard.press('Space')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(250)
+  {
+    const text = await page.locator('.rp-stage').innerText()
+    if (!text.includes('Edited') || !text.includes('if (gen !== current) return')) throw new Error(`Replay did not show the edit on stage: ${text}`)
+    const files = await page.locator('.rp-file.is-touched').allInnerTexts()
+    if (files.length !== 1 || !files[0].includes('scrollback.js')) throw new Error(`Replay counted the wrong files at the playhead: ${files.join(', ')}`)
+  }
+  await shot('n2r-replay')
+  await page.keyboard.press('Escape')
+  await page.locator('.rp-sheet').waitFor({ state: 'detached', timeout: 3000 })
   if (!(await page.locator('.ts-row-wt', { hasText: 'codex-k3x9a-1' }).count())) throw new Error('Sidebar does not show the worktree branch of a session in its own worktree')
   // T3 model picker: provider rail + searchable rows; another provider = new thread.
   await page.locator('.mp-trigger').click()
