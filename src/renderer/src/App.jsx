@@ -117,7 +117,6 @@ if (typeof window !== 'undefined') {
 const RECENT_SESSIONS_KEY = 'sush-recent-sessions'
 const OLD_COMMAND_RECENTS_KEY = 'sush-recents'
 const SESSION_LAYOUT_KEY = 'sush-session-layout'
-const LAST_HOME_VIEW_KEY = 'sush-last-home-view'
 const COMMAND_HISTORY_KEY = 'sush-command-history'
 const PINNED_PROJECTS_KEY = 'sush-pinned-projects'
 const NIGHTLY_WORKSPACE_UI_KEY = 'sush-nightly-workspace-ui'
@@ -375,7 +374,6 @@ export default function App() {
   const [tabs, setTabs] = useState(initialLayout.current.tabs)
   const [activeId, setActiveId] = useState(initialLayout.current.activeId)
   const [view, setView] = useState('home')
-  const [homeView, setHomeView] = useState(() => localStorage.getItem(LAST_HOME_VIEW_KEY) || 'dashboard')
   const [showProfiles, setShowProfiles] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [settingsPage, setSettingsPage] = useState(null)
@@ -1074,10 +1072,6 @@ export default function App() {
   }, [activeId, tabs])
 
   useEffect(() => {
-    localStorage.setItem(LAST_HOME_VIEW_KEY, homeView)
-  }, [homeView])
-
-  useEffect(() => {
     localStorage.setItem(COMMAND_HISTORY_KEY, JSON.stringify(commandHistory.slice(-500)))
   }, [commandHistory])
 
@@ -1629,7 +1623,7 @@ export default function App() {
 
     // User closes return to Home; internal restarts keep the workspace canvas
     // stable while the replacement PTY is created.
-    if (wasActive && returnHome) { setHomeView('dashboard'); setView('home') }
+    if (wasActive && returnHome) { setView('home') }
     return unsent
   }, [rememberSession, worktreeCleanup, prompts])
 
@@ -1986,10 +1980,8 @@ export default function App() {
     if (!action) return
     if (action.name === 'open-home') {
       setSmartResult(null)
-      setHomeView('dashboard')
       setView('home')
     } else if (action.name === 'show-recents') {
-      setHomeView('recent')
       setView('home')
       const output = recentSessions.length
         ? recentSessions.map((item, idx) => `${idx + 1}. ${item.label}  ${item.cwd}`).join('\r\n')
@@ -2078,7 +2070,7 @@ export default function App() {
     else if (action === 'zen') setZenMode(prev => !prev)
     else if (action === 'mission') setView('overview')
     else if (action === 'shortcuts') setShowShortcuts(true)
-    else if (action === 'home') { setHomeView('dashboard'); setView('home') }
+    else if (action === 'home') { setView('home') }
     else if (action === 'handoff') { if (activeIdRef.current) setHandoffSource(activeIdRef.current) }
     else if (action === 'rename') { if (activeIdRef.current) { setView('terminal'); setRenamingId(activeIdRef.current) } }
     else if (action === 'sushrc') setShowSushrc(true)
@@ -2256,7 +2248,7 @@ export default function App() {
         return
       }
 
-      if (e.shiftKey && e.key === 'Home') { e.preventDefault(); setHomeView('dashboard'); setView('home') }
+      if (e.shiftKey && e.key === 'Home') { e.preventDefault(); setView('home') }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
@@ -2318,7 +2310,7 @@ export default function App() {
             accent={accent}
             activity={agentStates}
             limits={agentLimits}
-            onHome={() => { setHomeView('dashboard'); setView('home') }}
+            onHome={() => setView('home')}
             onOverview={() => setShellMode('agents')}
             onSelect={selectTab}
             onNewSession={() => setShowLauncher(true)}
@@ -2373,7 +2365,6 @@ export default function App() {
               broadcast={broadcastMode}
               onToggleBroadcast={() => setBroadcastMode(false)}
               rightOpen={rightOpen}
-              rightTab={rightTab}
               drawerOpen={drawerOpen}
               onToggleDrawer={toggleDrawer}
               onOpenPane={(pane) => {
@@ -2383,12 +2374,11 @@ export default function App() {
                 setRightOpen(true)
               }}
               onTogglePanel={() => setRightOpen(prev => !prev)}
-              onHunt={() => setShowHunt(true)}
               onNewSession={() => setShowLauncher(true)}
               onNewInProject={(cwd) => { setLauncherCwd(cwd || null); setShowLauncher(true) }}
               onNewTerminal={() => openTab(profiles[0], { cwd: activeTab?.workspaceCwd || activeTab?.cwd || undefined })}
               onDuplicate={duplicateTab}
-              onHome={() => { setHomeView('dashboard'); setView('home') }}
+              onHome={() => setView('home')}
             />
           )}
 
@@ -2635,7 +2625,6 @@ export default function App() {
                 recentSessions={recentSessions}
                 smartResult={smartResult}
                 accent={accent}
-                homeView={homeView}
                 userName={identity.currentUser?.name}
                 pinnedProjects={pinnedProjects}
                 onTogglePin={togglePinnedProject}
@@ -2655,7 +2644,6 @@ export default function App() {
                   states={agentStates}
                   limits={agentLimits}
                   metrics={sessionMetrics}
-                  summary={agentSummary}
                   accent={accent}
                   onFocus={selectTab}
                   onHandoff={(id) => performLimitHandoff(id)}

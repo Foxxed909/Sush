@@ -58,10 +58,6 @@ export function findAgentProcess(session, processes) {
   return match?.pid ?? null
 }
 
-export function hasAgentProcess(session, processes) {
-  return findAgentProcess(session, processes) !== null
-}
-
 // Signal 0 checks existence without touching the process. EPERM means it
 // exists but belongs to someone else, which still counts as alive.
 export function processAlive(pid, kill = process.kill) {

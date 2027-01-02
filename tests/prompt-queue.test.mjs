@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPromptQueue } from '../src/renderer/src/lib/promptQueue.js'
-import { findAgentProcess, hasAgentProcess, processAlive } from '../src/main/agent-process.js'
+import { findAgentProcess, processAlive } from '../src/main/agent-process.js'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -72,12 +72,12 @@ it('checks provider and ancestry across wrappers and ignores unrelated startup c
   const wrapper = { pid: 8, parentPid: 7, name: 'cmd.exe' }
   const other = { pid: 9, parentPid: 23, name: 'codex.exe' }
   const init = { pid: 10, parentPid: 8, name: 'node.exe', command: 'node.exe init.js --title codex' }
-  expect(hasAgentProcess(session, [wrapper, other, init])).toBe(false)
-  expect(hasAgentProcess(session, [wrapper, { ...init, command: 'node /projects/codex/setup.js' }])).toBe(false)
-  expect(hasAgentProcess(session, [wrapper, { ...other, parentPid: 8 }])).toBe(true)
-  expect(hasAgentProcess(session, [wrapper, { ...init, command: 'node.exe C:\\npm\\@openai\\codex\\bin\\codex.js' }])).toBe(true)
-  expect(hasAgentProcess({ ...session, agentId: 'custom-test', bootCommand: 'mytool --continue' },
-    [{ pid: 8, parentPid: 7, name: 'mytool' }])).toBe(true)
+  expect(findAgentProcess(session, [wrapper, other, init])).toBeNull()
+  expect(findAgentProcess(session, [wrapper, { ...init, command: 'node /projects/codex/setup.js' }])).toBeNull()
+  expect(findAgentProcess(session, [wrapper, { ...other, parentPid: 8 }])).toBe(9)
+  expect(findAgentProcess(session, [wrapper, { ...init, command: 'node.exe C:\\npm\\@openai\\codex\\bin\\codex.js' }])).toBe(10)
+  expect(findAgentProcess({ ...session, agentId: 'custom-test', bootCommand: 'mytool --continue' },
+    [{ pid: 8, parentPid: 7, name: 'mytool' }])).toBe(8)
 })
 
 it('requires an explicit true and retains the whole queue if delivery fails', async () => {

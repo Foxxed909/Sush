@@ -2,7 +2,7 @@ import {
   AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, LinearFilter, NearestFilter, PlaneGeometry, Points, PointsMaterial, RepeatWrapping, RingGeometry, Vector3
 } from 'three'
-import { DESK_D, DESK_W, WALL_H, WALL_T, interiorDecor } from '../../lib/officeLayout'
+import { DESK_D, DESK_W, interiorDecor } from '../../lib/officeLayout'
 
 // Scene builders for Sush Office. Everything here is geometry + materials;
 // state, input and the render loop live in SushOffice.jsx. Text is never drawn
@@ -822,5 +822,3 @@ export function disposeTree(root) {
     for (const m of materials) { if (!m.map?.userData?.shared) m.map?.dispose?.(); m.dispose?.() }
   })
 }
-
-export { WALL_H, WALL_T }

@@ -1,7 +1,6 @@
 import { runBoard } from './board.mjs'
 import { launchAgent } from './launch.mjs'
 import { homedir } from 'node:os'
-import { basename } from 'node:path'
 import { ACCENT, MUTED, logoLines } from './logo.mjs'
 import { bold, center, padEnd, paint, reset, screen, truncate, width } from './ansi.mjs'
 import { AGENTS, agentById, commandFor, effortLabel, effortsFor, modelLabel, modelsFor, permissionLabel, permissionsFor } from './agents.mjs'
@@ -278,5 +277,3 @@ export async function runInteractive({ installed, cwd = process.cwd() } = {}) {
     resumeHome()
   })
 }
-
-export { basename }

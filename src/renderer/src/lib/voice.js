@@ -95,15 +95,6 @@ export class VoiceEngine {
     }
   }
 
-  cancelListen() {
-    this.clearCap()
-    this.starting = null
-    const rec = this.recorder
-    this.recorder = null
-    try { rec?.cancel() } catch {}
-    this.setState('idle')
-  }
-
   commit(text) {
     const command = String(text || '').trim()
     if (command) {

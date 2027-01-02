@@ -163,7 +163,5 @@ contextBridge.exposeInMainWorld('sush', {
   githubRepos: (payload) => ipcRenderer.invoke('sush:github-repos', payload),
   githubWork: () => ipcRenderer.invoke('sush:github-work'),
   githubNotifications: (payload) => ipcRenderer.invoke('sush:github-notifications', payload),
-  githubNotificationRead: (payload) => ipcRenderer.invoke('sush:github-notification-read', payload),
-  // Open in OS / editor
-  openPath: (payload) => ipcRenderer.invoke('sush:open-path', payload)
+  githubNotificationRead: (payload) => ipcRenderer.invoke('sush:github-notification-read', payload)
 })

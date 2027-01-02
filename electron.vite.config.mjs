@@ -3,13 +3,17 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from 'tailwindcss'
 import autoprefixer from 'autoprefixer'
 
-export default defineConfig({
+// electron-vite ships readable, unminified code by default. Shorten names and
+// strip whitespace in real builds; `npm run dev` keeps them for debugging.
+export default defineConfig(({ command }) => ({
   main: {
     define: { __SUSH_NIGHTLY__: JSON.stringify(process.env.SUSH_BUILD_CHANNEL === 'nightly') },
-    plugins: [externalizeDepsPlugin()]
+    plugins: [externalizeDepsPlugin()],
+    build: { minify: command === 'build' && 'esbuild' }
   },
   preload: {
-    plugins: [externalizeDepsPlugin()]
+    plugins: [externalizeDepsPlugin()],
+    build: { minify: command === 'build' && 'esbuild' }
   },
   renderer: {
     // Pin a dedicated dev port so we don't collide with the default 5173/5174
@@ -26,8 +30,7 @@ export default defineConfig({
       }
     },
     plugins: [react()],
-    // electron-vite leaves the renderer unminified by default. Minifying it
-    // roughly halves what the window parses on every cold start.
+    // Roughly halves what the window parses on every cold start.
     build: { minify: 'esbuild' }
   }
-})
+}))

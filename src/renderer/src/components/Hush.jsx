@@ -21,7 +21,7 @@ const MAX_CLIP_MS = 30000
 
 // `dock`: an element to render the mic into (the Nightly composer); without
 // one it floats bottom-right, clear of the rail.
-export default function Hush({ accent, enabled = true, autoSend = true, onInsert, dock = null }) {
+export default function Hush({ accent, autoSend = true, onInsert, dock = null }) {
   const [state, setState] = useState('idle')   // idle | listening | transcribing | flash | error
   const [errMsg, setErrMsg] = useState('')
   const [localStt, setLocalStt] = useState(false)
@@ -158,7 +158,7 @@ export default function Hush({ accent, enabled = true, autoSend = true, onInsert
     }
   }, [clearCap])
 
-  if (!enabled || !dictationSupported) return null
+  if (!dictationSupported) return null
   const listening = state === 'listening'
   const transcribing = state === 'transcribing'
   const flash = state === 'flash'
