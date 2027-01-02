@@ -17,7 +17,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # node-pty is compiled here, and a Linux build only opens on systems
+        # whose glibc is at least as new as the one it was compiled against.
+        # So Linux stays on an older release instead of following -latest.
+        os: [ubuntu-24.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -37,3 +40,35 @@ jobs:
             dist-nightly/*.dmg
             dist-nightly/*.AppImage
           if-no-files-found: error
+
+  # Open the AppImage on an older Ubuntu than the one that built it. The build
+  # machine always has the libraries it compiled against, so it can't catch a
+  # package that needs newer ones.
+  linux-opens:
+    needs: package
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    timeout-minutes: 15
+    steps:
+      - name: Install what a desktop already has
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates xauth xvfb \
+            libasound2 libgbm1 libgtk-3-0 libnss3
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: sush-nightly-ubuntu-24.04
+          path: dist-nightly
+      - name: Open the app and run a terminal command
+        run: |
+          cd dist-nightly
+          chmod +x *.AppImage
+          ./*.AppImage --appimage-extract > /dev/null
+          cd ..
+          xvfb-run -a node tools/smoke-package.mjs dist-nightly/squashfs-root/sush
