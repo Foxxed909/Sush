@@ -15,7 +15,7 @@ const WAITING = {
 // The Nightly shell's centre: the live session's structured transcript as a
 // T3-style reading column. Raw terminal output stays in the drawer below and
 // remains the source of truth; nothing here is inferred from terminal text.
-export default function ThreadView({ accent, activeTab, onOpenDiff }) {
+export default function ThreadView({ accent, activeTab, onOpenDiff, onReplay }) {
   const { state, error, items } = useThreadFeed(activeTab)
   const blocks = useMemo(() => buildTurns(items), [items])
   const feedRef = useRef(null)
@@ -77,7 +77,7 @@ export default function ThreadView({ accent, activeTab, onOpenDiff }) {
             }
             return (
               <React.Fragment key={block.id}>
-                <WorkLog block={block} accent={accent} />
+                <WorkLog block={block} accent={accent} onReplay={onReplay} />
                 {block.files.length > 0 && <ChangedFiles files={block.files} onOpenDiff={onOpenDiff} />}
               </React.Fragment>
             )
@@ -94,17 +94,24 @@ export default function ThreadView({ accent, activeTab, onOpenDiff }) {
   )
 }
 
-function WorkLog({ block, accent }) {
+function WorkLog({ block, accent, onReplay }) {
   const [open, setOpen] = useState(false)
   const errored = block.steps.some(step => step.result?.isError)
   const duration = formatWorkedFor(block.durationMs)
   return (
     <div className={`shell-work${open ? ' is-open' : ''}${errored ? ' is-error' : ''}`}>
-      <button className="shell-work-head" onClick={() => setOpen(v => !v)} aria-expanded={open}>
-        <span>{duration ? `Worked for ${duration}` : 'Worked'}</span>
-        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
-        <small>{workSummary(block)}</small>
-      </button>
+      <div className="shell-work-top">
+        <button className="shell-work-head" onClick={() => setOpen(v => !v)} aria-expanded={open}>
+          <span>{duration ? `Worked for ${duration}` : 'Worked'}</span>
+          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
+          <small>{workSummary(block)}</small>
+        </button>
+        {onReplay && (
+          <button className="shell-work-replay" onClick={() => onReplay(block.steps[0]?.id)} title="Play this turn back, step by step">
+            <Icon name="play" size={10} /> Replay
+          </button>
+        )}
+      </div>
       {open && (
         <div className="shell-work-body">
           {block.narration.map(item => (

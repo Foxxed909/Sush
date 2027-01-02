@@ -13,6 +13,7 @@ import { agentById } from '../../lib/agents'
 import { lineageTag } from '../../lib/lineage'
 import { workspaceKey, workspaceLabel } from '../../lib/workspaces'
 import { compactTimeLabel, rowStatus, sidebarTree, threadKey } from '../../lib/shellSidebar'
+import { threadCentered } from '../../lib/shellModes'
 import { isSnoozed, setSnooze, snoozeOptions, toggleMark, useThreadMarks } from '../../lib/threadMarks'
 
 // Nightly thread sidebar, after T3 Code's Sidebar (MIT, (c) 2026 T3 Tools
@@ -232,6 +233,7 @@ export default function ShellSidebar({
   onDuplicateSession,
   onSideChat,
   onPopoutSession,
+  onReplaySession,
   onHandoffSession,
   onNewInProject,
   onOpenPane,
@@ -302,6 +304,7 @@ export default function ShellSidebar({
     { separator: true },
     { label: 'New thread in project', icon: 'plus', onSelect: () => onNewInProject?.(tab.workspaceCwd || tab.cwd) },
     { label: 'Open in new window', icon: 'maximize', disabled: tab.status === 'exited', onSelect: () => onPopoutSession?.(tab.id) },
+    { label: 'Replay', icon: 'play', hint: 'Ctrl+Shift+Y', disabled: !threadCentered(tab), onSelect: () => onReplaySession?.(tab.id) },
     { label: 'Side chat', icon: 'message', disabled: !tab.agentId || tab.agentId === 'shell', onSelect: () => onSideChat?.(tab.id) },
     { label: 'Duplicate', icon: 'copy', onSelect: () => onDuplicateSession?.(tab.id) },
     { label: 'Hand off…', icon: 'send', disabled: !tab.agentId || tab.agentId === 'shell', onSelect: () => onHandoffSession?.(tab.id) },

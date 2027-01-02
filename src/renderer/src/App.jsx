@@ -81,6 +81,7 @@ const surfaceLoaders = {
   ShortcutsHelp: () => import('./components/ShortcutsHelp'),
   HandoffModal: () => import('./components/HandoffModal'),
   HuntOverlay: () => import('./components/HuntOverlay'),
+  Replay: () => import('./components/Replay'),
   SushrcEditor: () => import('./components/SushrcEditor'),
   UserManager: () => import('./components/UserManager'),
   ProfileViewer: () => import('./components/ProfileViewer'),
@@ -97,6 +98,7 @@ const RightPanel = lazySurface(surfaceLoaders.RightPanel)
 const ShortcutsHelp = lazySurface(surfaceLoaders.ShortcutsHelp)
 const HandoffModal = lazySurface(surfaceLoaders.HandoffModal)
 const HuntOverlay = lazySurface(surfaceLoaders.HuntOverlay)
+const Replay = lazySurface(surfaceLoaders.Replay)
 const SushrcEditor = lazySurface(surfaceLoaders.SushrcEditor)
 const UserManager = lazySurface(surfaceLoaders.UserManager)
 const ProfileViewer = lazySurface(surfaceLoaders.ProfileViewer)
@@ -358,6 +360,7 @@ function threadPaletteActions(tab, marks) {
   return [
     { id: 'act-thread-pin', label: marks.pinned.has(key) ? 'Unpin Thread' : 'Pin Thread', description: 'Keep the active thread at the top of the sidebar', icon: 'star', action: 'thread-pin' },
     { id: 'act-thread-settle', label: marks.settled.has(key) ? 'Un-settle Thread' : 'Settle Thread', description: 'Move the active thread to the Settled shelf', icon: 'check', action: 'thread-settle' },
+    { id: 'act-thread-replay', label: 'Replay Thread', description: 'Play the active session back, step by step (Ctrl+Shift+Y)', icon: 'play', action: 'thread-replay' },
     { id: 'act-thread-popout', label: 'Open Thread in New Window', description: 'Pop the active thread out into its own window', icon: 'maximize', action: 'thread-popout' },
     { id: 'act-thread-side', label: 'Start Side Chat', description: 'A fresh session beside this thread, same folder and agent', icon: 'message', action: 'thread-side' },
     { id: 'act-thread-snooze', label: snoozed ? 'Wake Thread' : 'Snooze Thread', description: snoozed ? 'Bring the active thread back to its project' : 'Hide the active thread until it needs you', icon: 'moon', action: snoozed ? 'thread-wake' : 'thread-snooze' }
@@ -456,6 +459,7 @@ export default function App() {
   // can't leak keystrokes into another.
   const [broadcastScope, setBroadcastScope] = useState('all')
   const [showHunt, setShowHunt] = useState(false)
+  const [replaying, setReplaying] = useState(null)   // { tabId, startAt } while Replay is open
   const [gridMode, setGridMode] = useState(false)   // all booted sessions tiled
   const [rightWidth, setRightWidth] = useState(() => parseInt(localStorage.getItem('sush-right-width') || '360', 10))
   const [paneDock, setPaneDock] = useState('right')
@@ -479,10 +483,12 @@ export default function App() {
   })
   const [mounted, setMounted] = useState(false)
   const [sleeping, setSleeping] = useState(false)
+  // Gone if its session closes, so a vanished Replay never holds the shortcuts.
+  const replayTab = replaying ? tabs.find(t => t.id === replaying.tabId) : null
   const blockingShortcutSurface = Boolean(
     showProfiles || showSettings || showLauncher || showPalette || showShortcuts ||
     showUserManager || showProfile || showChangelog || showFinance ||
-    showHunt || handoffSource || showSushrc || splash || sleeping
+    showHunt || replayTab || handoffSource || showSushrc || splash || sleeping
   )
   // Lazy boot: restored tabs are rail entries only until first viewed — their
   // PTY (and agent resume command) spawns on demand. Opening the app no
@@ -931,6 +937,8 @@ export default function App() {
       if (ctrl && e.shiftKey && key === 's') { e.preventDefault(); window.dispatchEvent(new CustomEvent('sush:hush-toggle')) }
       // Ctrl+Shift+F → Hunt overlay (cross-session output search)
       if (ctrl && e.shiftKey && key === 'f') { e.preventDefault(); setShowHunt(prev => !prev) }
+      // Ctrl+Shift+Y → Replay the active session
+      if (ctrl && e.shiftKey && key === 'y') { e.preventDefault(); if (activeIdRef.current) setReplaying({ tabId: activeIdRef.current }) }
       // Ctrl+Shift+E → power saver (energy) toggle: hops the perf ladder
       // between Saver and Full. Persist inline (setSettings alone is lost on
       // restart).
@@ -2074,6 +2082,7 @@ export default function App() {
     else if (action === 'handoff') { if (activeIdRef.current) setHandoffSource(activeIdRef.current) }
     else if (action === 'rename') { if (activeIdRef.current) { setView('terminal'); setRenamingId(activeIdRef.current) } }
     else if (action === 'sushrc') setShowSushrc(true)
+    else if (action === 'thread-replay') { if (activeIdRef.current) setReplaying({ tabId: activeIdRef.current }) }
     else if (action === 'thread-popout') { if (activeIdRef.current) popoutTab(activeIdRef.current) }
     else if (action === 'thread-side') { if (activeIdRef.current) duplicateTab(activeIdRef.current, { side: true }) }
     else if (action.startsWith('thread-')) {
@@ -2328,6 +2337,7 @@ export default function App() {
             onDuplicateSession={duplicateTab}
             onSideChat={id => duplicateTab(id, { side: true })}
             onPopoutSession={popoutTab}
+            onReplaySession={id => setReplaying({ tabId: id })}
             onHandoffSession={(id) => setHandoffSource(id)}
             onNewInProject={(cwd) => { setLauncherCwd(cwd || null); setShowLauncher(true) }}
             onOpenPane={(pane, tabId) => {
@@ -2388,7 +2398,7 @@ export default function App() {
                 when the mode, drawer or channel changes. */}
             {threadInCenter && (
               <div className="shell-thread-slot" style={{ bottom: drawerOpen ? drawerHeight : 0 }}>
-                <ThreadView accent={accent} activeTab={activeTab} onOpenDiff={() => { setPaneDock('right'); setRightTab('changes'); setRightOpen(true) }} />
+                <ThreadView accent={accent} activeTab={activeTab} onReplay={startAt => setReplaying({ tabId: activeTab.id, startAt })} onOpenDiff={() => { setPaneDock('right'); setRightTab('changes'); setRightOpen(true) }} />
               </div>
             )}
             <div
@@ -2918,6 +2928,15 @@ export default function App() {
           tabs={tabs}
           onJump={selectTab}
           onClose={() => setShowHunt(false)}
+        />
+      </Presence>
+
+      <Presence show={!!replayTab}>
+        <Replay
+          accent={accent}
+          tab={replayTab}
+          startAt={replaying?.startAt}
+          onClose={() => setReplaying(null)}
         />
       </Presence>
 

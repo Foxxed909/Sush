@@ -28,6 +28,9 @@ settings, and scrollback all live on your disk.
 - **Hunt** — search the output of every open session (and the saved
   scrollback of ones you've closed) at once, live as you type
   (`Ctrl+Shift+F`) or via the `hunt` command.
+- **Replay** — scrub back through a Claude, Codex or Gemini session and watch
+  every prompt, command and edit happen again, with each file's changes on its
+  own track (`Ctrl+Shift+Y`).
 - **Workspace digest** — one action summarizes a whole crew's session output
   into a Markdown report via your logged-in CLI.
 - **Voice** — Whisper dictation (cloud with your own key, or fully offline via
