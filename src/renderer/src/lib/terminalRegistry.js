@@ -53,9 +53,3 @@ export function terminalTail(tabId, lines = 20) {
   }
   return out.join('\n')
 }
-
-// The shell, not the agent, is in front: the CLI was missing or exited at
-// launch. Typing a brief now would run prose as shell commands.
-export function agentFailedToStart(tail) {
-  return /command not found|is not recognized as (an internal|the name of)|No such file or directory|not found in PATH|cannot find|CommandNotFoundException|exited with code [1-9]/i.test(String(tail || ''))
-}

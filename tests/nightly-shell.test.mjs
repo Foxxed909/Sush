@@ -356,16 +356,6 @@ describe('Composer context', () => {
   })
 })
 
-describe('Launch brief safety', () => {
-  it('recognises a shell that never started the agent', async () => {
-    const { agentFailedToStart } = await import('../src/renderer/src/lib/terminalRegistry.js')
-    expect(agentFailedToStart('bash: claude: command not found')).toBe(true)
-    expect(agentFailedToStart("'codex' is not recognized as an internal or external command")).toBe(true)
-    expect(agentFailedToStart('codex : The term \'codex\' is not recognized as the name of a cmdlet')).toBe(true)
-    expect(agentFailedToStart('╭ Claude Code ready in ~/sush ╮\n> ')).toBe(false)
-  })
-})
-
 describe('Write guard', () => {
   it('refuses credential stores and shell startup files under home', async () => {
     const { sensitiveWritePath } = await import('../src/main/fs-guard.js')

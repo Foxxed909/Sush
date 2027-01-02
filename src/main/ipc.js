@@ -1874,14 +1874,6 @@ export function registerIpcHandlers(win) {
   ipcMain.handle('sush:github-notification-read', (event, { id } = {}) => markNotificationRead(id))
 
   // ── Open in OS / editor ───────────────────────────────────────────────────
-  ipcMain.handle('sush:open-path', async (event, { path: target }) => {
-    if (!isDirectory(target) && !existsSync(String(target ?? ''))) return { ok: false, error: 'Path does not exist' }
-    const { shell: sh } = await import('electron')
-    const result = await sh.openPath(String(target))
-    return result ? { ok: false, error: result } : { ok: true }
-  })
-
-
   // ── Seducia via local agent CLIs (no API key) ─────────────────────────────
   const seduciaRuns = new Map()
   ipcMain.on('sush:seducia-cancel', (event, requestId) => {
@@ -2301,14 +2293,7 @@ export function registerIpcHandlers(win) {
   ipcMain.handle('sush:get-system-stats', async () => {
     try {
       const si = await loadSi()
-      const [load, mem, graphics, netStats, wifi, processes] = await Promise.all([
-        si.currentLoad(),
-        si.mem(),
-        si.graphics().catch(() => ({ controllers: [] })),
-        si.networkStats().catch(() => []),
-        si.wifiConnections().catch(() => []),
-        si.processes().catch(() => ({ list: [] }))
-      ])
+      const processes = await si.processes().catch(() => ({ list: [] }))
 
       const sessionStats = {}
       for (const [tabId, session] of ptySessions) {
@@ -2323,51 +2308,15 @@ export function registerIpcHandlers(win) {
         }
       }
 
-      return {
-        cpu: {
-          load: load.currentLoad ?? 0,
-          cores: (load.cpus ?? []).map(c => c.load ?? 0)
-        },
-        memory: {
-          total: mem.total ?? 0,
-          used: mem.used ?? 0,
-          available: mem.available ?? 0,
-          swapUsed: mem.swapused ?? 0,
-          swapTotal: mem.swaptotal ?? 0
-        },
-        gpu: (graphics.controllers ?? []).map(g => ({
-          name: g.model || 'GPU',
-          utilizationGpu: g.utilizationGpu ?? null,
-          memUsed: g.memUsed ?? null,
-          memTotal: g.memTotal ?? null,
-          temperatureGpu: g.temperatureGpu ?? null
-        })),
-        network: (Array.isArray(netStats) ? netStats : []).map(n => ({
-          iface: n.iface,
-          rx_bytes: n.rx_bytes ?? 0,
-          tx_bytes: n.tx_bytes ?? 0,
-          rx_sec: Math.max(0, n.rx_sec ?? 0),
-          tx_sec: Math.max(0, n.tx_sec ?? 0)
-        })),
-        wifi: (Array.isArray(wifi) ? wifi : []).map(w => ({
-          ssid: w.ssid,
-          signalLevel: w.signalLevel ?? null,
-          quality: w.quality ?? null,
-          txRate: w.txRate ?? null
-        })),
-        sessions: sessionStats,
-        uptime: Math.floor(process.uptime())
-      }
+      return { sessions: sessionStats }
     } catch (e) {
       return { error: e.message }
     }
   })
 
   // Lightweight stats for the always-on status bar: CPU + memory only.
-  // Deliberately avoids si.graphics()/wifiConnections()/processes()/networkStats()
-  // — on Windows each of those spawns a child process (wmic/netsh/enumeration),
-  // and polling the heavy combined call every few seconds was a major CPU drain.
-  // The full get-system-stats stays for the (on-demand, gated) Stats panel.
+  // Deliberately avoids si.processes(): on Windows it spawns a child process.
+  // get-system-stats, which needs it, only polls while the Agents board is open.
   ipcMain.handle('sush:get-system-stats-lite', async () => {
     try {
       const si = await loadSi()

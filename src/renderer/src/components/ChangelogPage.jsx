@@ -84,7 +84,7 @@ export default function ChangelogPage({ accent, onDismiss }) {
                     <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-4)', fontWeight: 600 }}>{rel.date}</span>
                   </div>
                   {rel.summary && <div style={{ fontSize: 12.5, color: 'var(--text-3)', lineHeight: 1.5, marginBottom: 14 }}>{rel.summary}</div>}
-                  {GROUPS.map(g => <ChangeGroup key={g.key} group={g} items={rel.changes?.[g.key]} accent={accent} />)}
+                  {GROUPS.map(g => <ChangeGroup key={g.key} group={g} items={rel.changes?.[g.key]} />)}
                 </div>
               </div>
             )

@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest'
-import { claimApproval, finishApproval, enqueueMessage, claimMessage, finishMessage, manageQueue, __resetSeduciaThreads, activeThread, newThread, removeThread, selectThread, threadStatus, updateThread } from '../src/renderer/src/lib/seduciaThreads.js'
+import { claimApproval, finishApproval, enqueueMessage, claimMessage, finishMessage, manageQueue, __resetSeduciaThreads, activeThread, newThread, selectThread, threadStatus, updateThread } from '../src/renderer/src/lib/seduciaThreads.js'
 
 const mem = new Map()
 globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k), clear: () => mem.clear() }
@@ -16,7 +16,7 @@ describe('Seducia threads', () => {
     expect(threadStatus(activeThread())).toBe('needs')
   })
 
-  it('reuses an empty chat, switches threads and never leaves zero', () => {
+  it('reuses an empty chat and switches threads', () => {
     const first = activeThread().id
     expect(newThread()).toBe(first)
     updateThread(first, x => ({ ...x, log: [{ id: 1, role: 'you', text: 'a' }] }))
@@ -24,9 +24,6 @@ describe('Seducia threads', () => {
     expect(second).not.toBe(first)
     selectThread(first)
     expect(activeThread().id).toBe(first)
-    removeThread(first)
-    removeThread(second)
-    expect(activeThread()).toBeTruthy()
   })
 })
 

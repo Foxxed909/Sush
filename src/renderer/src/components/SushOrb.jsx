@@ -9,7 +9,7 @@ import React, { useEffect, useRef } from 'react'
 // States: idle · listening · thinking · speaking. Everything animates with
 // transform/opacity (filters are static), so it stays cheap on Windows. The
 // mic level arrives as a CSS variable written per frame, not a re-render.
-export default function SushOrb({ size = 64, state = 'idle', level = null, levelRef = null, onClick, label = 'Seducia', className = '' }) {
+export default function SushOrb({ size = 64, state = 'idle', levelRef = null, onClick, className = '' }) {
   const ref = useRef(null)
   useEffect(() => {
     if (!levelRef || state !== 'listening') { ref.current?.style.setProperty('--level', '0'); return undefined }
@@ -31,9 +31,9 @@ export default function SushOrb({ size = 64, state = 'idle', level = null, level
       ref={ref}
       type={onClick ? 'button' : undefined}
       className={`sorb is-${state} ${className}`}
-      style={{ '--orb': `${size}px`, ...(level != null ? { '--level': level } : null) }}
+      style={{ '--orb': `${size}px` }}
       onClick={onClick}
-      aria-label={onClick ? (state === 'listening' ? 'Stop listening' : `Talk to ${label}`) : undefined}
+      aria-label={onClick ? (state === 'listening' ? 'Stop listening' : 'Talk to Seducia') : undefined}
       aria-hidden={onClick ? undefined : true}
     >
       <span className="sorb-halo" />

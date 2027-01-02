@@ -136,12 +136,11 @@ function PinForm({ pin, setPin, phase, error, accent, inputRef, onSubmit, onTouc
   )
 }
 
-function GhostButton({ children, onClick, danger, autoFocus }) {
+function GhostButton({ children, onClick, danger }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      autoFocus={autoFocus}
       className="sush-lock-ghost"
       style={{
         display: 'inline-flex',

@@ -150,28 +150,6 @@ pre, code, kbd, .sush-mono,
    data-glass blur; this only thins the base canvas. */
 :root.sush-material .sush-app-bg { background: rgba(8, 9, 10, 0.72) !important; }
 
-/* ---- Horizontal panel tab strip ---- */
-.sush-htabs {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-behavior: smooth;
-  scrollbar-width: thin;
-  scrollbar-color: var(--accent-a35) transparent;
-}
-.sush-htabs::-webkit-scrollbar { height: 6px; }
-.sush-htabs::-webkit-scrollbar-track { background: transparent; margin: 0 8px; }
-.sush-htabs::-webkit-scrollbar-thumb {
-  background: var(--accent-a35);
-  border-radius: 4px;
-  border: 1px solid transparent;
-  background-clip: padding-box;
-}
-.sush-htabs::-webkit-scrollbar-thumb:hover { background: var(--accent-a55); }
-.sush-htabs > * { flex: 0 0 auto; }
-
 /* ---- Animations ----
    Entrances are short, small-travel, and all on the same spring — the
    macOS rule: motion confirms, it never performs. */
@@ -280,7 +258,6 @@ pre, code, kbd, .sush-mono,
    big diffuse box-shadows force the GPU to re-composite large regions every
    repaint. One-shot entrance animations are left alone (they cost nothing once
    they've finished). For battery on a weak machine, not for looks. */
-.sush-saver .sush-pulse-dot,
 .sush-saver .sush-blink,
 .sush-saver .sush-sleep-breathe,
 .sush-saver .seducia-speaking,
@@ -449,12 +426,6 @@ pre, code, kbd, .sush-mono,
 
 /* Faint lit top-edge for glass surfaces — adds depth without a hard border. */
 .sush-glass-ui [data-glass] { box-shadow: inset 0 1px 0 rgba(255,255,255,0.045); }
-@keyframes sush-pulse-dot {
-  0%   { box-shadow: 0 0 0 0 var(--pulse, rgba(255,255,255,0.5)); }
-  70%  { box-shadow: 0 0 0 5px rgba(0,0,0,0); }
-  100% { box-shadow: 0 0 0 0 rgba(0,0,0,0); }
-}
-.sush-pulse-dot { animation: sush-pulse-dot 1.8s ease-out infinite; }
 
 /* ---- Lock screen (identity gate) ----
    Full-screen sign-in: aurora blobs tinted by user accents drift behind a
@@ -620,129 +591,11 @@ body[data-sleeping] *:not(.sush-sleep-breathe) {
 h1, h2, h3 { text-wrap: balance; }
 p { text-wrap: pretty; }
 
-/* Plans fan: each card's fan pose lives in --fan-pose so hover COMPOSES lift
-   on top of the rotation instead of replacing it. GPU transforms only; narrow
-   windows fall back to a plain vertical stack so no card is ever clipped. */
-.sush-fan-card {
-  transform: var(--fan-pose, none);
-  transition: transform 0.22s var(--ease-out), box-shadow 0.22s var(--ease-out), border-color 0.2s ease;
-  animation: sush-deal 0.5s var(--ease-out) both;
-}
-/* Deal-in: the hand starts stacked on the front card and fans open. The `to`
-   pose is each card's own --fan-pose (implicit), so one keyframe serves all. */
-@keyframes sush-deal {
-  from { transform: translateX(0) rotate(0deg); opacity: 0.5; }
-}
-.sush-fan-card:nth-child(2) { animation-delay: 0.05s; }
-.sush-fan-card:nth-child(3) { animation-delay: 0.10s; }
-.sush-fan-card:nth-child(4) { animation-delay: 0.15s; }
-.sush-fan-card:nth-child(5) { animation-delay: 0.20s; }
-.sush-fan-card:nth-child(6) { animation-delay: 0.25s; }
-.sush-fan-card:not([aria-pressed="true"]):hover {
-  transform: var(--fan-pose, none) translateY(-16px);
-  box-shadow: 0 22px 48px rgba(0,0,0,0.55), 0 0 30px var(--tier-glow, rgba(255,255,255,0.1)) !important;
-}
-.sush-fan-card[aria-pressed="true"]:hover {
-  transform: var(--fan-pose, none) translateY(-3px);
-}
-@media (max-width: 980px) {
-  .sush-fan { height: auto !important; }
-  .sush-fan-card { position: relative !important; transform: none !important; width: 100% !important; height: auto !important; margin-bottom: 10px; }
-}
-
 /* ==========================================================================
    Sush Nightly — Quiet Nights shell
    Project/thread navigation inspired by modern agent workbenches, while the
    existing Sush terminal + orchestration engine stays mounted underneath.
    ========================================================================== */
-.nightly-rail {
-  width: 248px;
-  min-width: 216px;
-  max-width: 290px;
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  background: var(--surface-1);
-  border-right: 1px solid var(--border-1);
-}
-
-.nightly-workspaces { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 10px; }
-.nightly-workspace { margin-bottom: 6px; }
-.nightly-workspace-head {
-  display: flex; align-items: center; gap: 8px; height: 30px;
-  padding: 0 8px; border-radius: 7px; color: var(--text-2);
-}
-.nightly-workspace-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; }
-.nightly-workspace-count {
-  font-size: 11px; color: var(--text-4); min-width: 14px; text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.nightly-thread-list { display: grid; gap: 1px; padding: 1px 0 2px 0; }
-.nightly-thread-row {
-  position: relative; min-width: 0; width: 100%; height: 30px; display: flex; align-items: center;
-  border-radius: 7px; background: transparent; color: var(--text-3);
-}
-.nightly-thread-main {
-  min-width: 0; flex: 1; height: 100%; display: flex; align-items: center; gap: 9px;
-  padding: 0 8px 0 34px; border: 0; border-radius: 7px; background: transparent;
-  color: inherit; cursor: pointer; text-align: left;
-}
-.nightly-thread-row:hover { background: rgba(255,255,255,0.035); color: var(--text-1); }
-.nightly-thread-row.is-active { background: rgba(255,255,255,0.06); color: var(--text-1); }
-.nightly-thread-row.is-active::before {
-  content: ''; position: absolute; left: 14px; top: 8px; bottom: 8px; width: 2px;
-  border-radius: 2px; background: var(--accent);
-}
-.nightly-thread-close {
-  width: 22px; height: 22px; margin-right: 4px; display: none; place-items: center; flex-shrink: 0;
-  border: 0; border-radius: 6px; background: transparent; color: var(--text-4); cursor: pointer;
-}
-.nightly-thread-row:hover .nightly-thread-close,
-.nightly-thread-close:focus-visible { display: grid; }
-.nightly-thread-close:hover { background: rgba(255,255,255,.08); color: #ff8da0; }
-.nightly-thread-row:hover .nightly-thread-copy small { display: none; }
-.nightly-thread-rename {
-  min-width: 0; flex: 1; height: 24px; padding: 0 8px; border-radius: 6px; outline: none;
-  border: 1px solid var(--accent-a35); background: var(--surface-2); color: var(--text-1);
-  font: 500 12.5px/1 var(--font-ui);
-}
-.nightly-thread-main.is-editing { padding-right: 6px; cursor: default; }
-.nightly-workspace-row { position: relative; display: flex; align-items: center; }
-.nightly-workspace-row .nightly-workspace-head { flex: 1; min-width: 0; }
-.nightly-workspace-add {
-  position: absolute; right: 26px; width: 22px; height: 22px; display: none; place-items: center;
-  border: 0; border-radius: 6px; background: transparent; color: var(--text-4); cursor: pointer;
-}
-.nightly-workspace-row:hover .nightly-workspace-add,
-.nightly-workspace-add:focus-visible { display: grid; }
-.nightly-workspace-add:hover { background: rgba(255,255,255,.08); color: var(--text-1); }
-.nightly-thread-copy { min-width: 0; display: flex; flex: 1; align-items: center; gap: 8px; }
-.nightly-thread-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 500; }
-.nightly-thread-copy small { margin-left: auto; color: var(--text-4); font: 500 11.5px/1 var(--font-mono); text-transform: lowercase; }
-.nightly-thread-row.is-active .nightly-thread-copy small { color: var(--text-3); }
-
-.nightly-topbar {
-  position: relative; z-index: 1200; overflow: visible;
-  height: 46px; min-height: 46px; display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(0, auto) minmax(max-content, 1fr);
-  align-items: center; gap: 12px; padding: 0 8px 0 10px;
-  border-bottom: 1px solid var(--border-1);
-  background: var(--surface-0);
-  -webkit-app-region: drag;
-  /* Shed by the topbar's own width: it depends on the rail and docked
-     inspector, not the viewport. */
-  container: nightly-topbar / inline-size;
-}
-.nightly-topbar button { -webkit-app-region: no-drag; }
-.nightly-crumbs { display: flex; align-items: center; min-width: 0; }
-.nightly-crumbs { gap: 6px; overflow: hidden; }
-.nightly-thread-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nightly-thread-name { color: var(--text-1); font-size: 12.5px; font-weight: 600; max-width: 220px; }
-.nightly-slash { color: var(--text-5); font-size: 12px; }
-.nightly-branch {
-  display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; min-width: 0;
-  color: var(--text-4); font: 500 11px/1 var(--font-mono); white-space: nowrap;
-}
 
 /* Session strip: one hairline container, segments split by dividers. It is
    one chip-row high; segments that do not fit wrap onto a hidden second line
@@ -755,14 +608,6 @@ p { text-wrap: pretty; }
 }
 .nightly-strip-seg strong { color: var(--text-1); font-weight: 600; }
 .nightly-strip-seg.is-limit { color: #ffb56e; }
-.nightly-strip-mono { font: 600 11.5px/1 var(--font-mono); }
-.nightly-strip-provider { color: var(--text-3); }
-@container nightly-topbar (max-width: 1100px) {
-  /* With a model shown, the provider mono is enough; without one, keep the name. */
-}
-@container nightly-topbar (max-width: 1000px) {
-  .nightly-branch { display: none; }
-}
 
 .nightly-icon-btn {
   width: 29px; height: 29px; border: 1px solid transparent; background: transparent;
@@ -791,8 +636,6 @@ p { text-wrap: pretty; }
 .nightly-composer-meta {
   min-height: 38px; display: flex; align-items: center; gap: 6px; padding: 4px 8px 8px 10px;
 }
-.nightly-context-note { color: var(--text-4); font-size: 11px; font-weight: 500; }
-.nightly-composer-hint { margin-left: auto; color: var(--text-4); font-size: 11px; white-space: nowrap; }
 .nightly-hush-slot { display: inline-flex; align-items: center; }
 .nightly-hush-slot:empty { display: none; }
 .nightly-send {
@@ -800,19 +643,6 @@ p { text-wrap: pretty; }
   background: var(--accent); color: #090a0b; cursor: pointer; transition: opacity .14s ease;
 }
 .nightly-send:disabled { background: rgba(255,255,255,.06); color: var(--text-5); cursor: default; }
-
-@media (max-width: 1040px) {
-  .nightly-topbar { grid-template-columns: minmax(180px, 1fr) auto; }
-  .nightly-rail { width: 216px; }
-}
-@media (max-width: 760px) {
-  .nightly-rail { width: 54px; min-width: 54px; }
-  .nightly-workspace-name, .nightly-workspace-count, .nightly-thread-list { display: none; }
-  .nightly-workspace-head { justify-content: center; }
-  .nightly-topbar { grid-template-columns: 1fr auto; }
-  .nightly-thread-name, .nightly-branch { display: none; }
-  .nightly-composer-hint { display: none; }
-}
 
 /* Nightly integrated Overview ------------------------------------------------ */
 .nightly-overview {
@@ -837,12 +667,6 @@ p { text-wrap: pretty; }
 }
 .nightly-inspector > div:first-child {
   background: rgba(255,255,255,.012);
-}
-.nightly-inspector .sush-htabs {
-  scrollbar-width: none;
-}
-.nightly-inspector .sush-htabs::-webkit-scrollbar {
-  display: none;
 }
 
 /* Nightly account popover --------------------------------------------------- */
@@ -1085,23 +909,6 @@ p { text-wrap: pretty; }
   box-shadow: 0 -8px 28px rgba(0,0,0,.12);
 }
 
-/* Nightly project rail hierarchy ------------------------------------------- */
-.nightly-workspace-head {
-  width: 100%; border: 0; background: transparent; font: inherit;
-  text-align: left; cursor: pointer;
-}
-.nightly-workspace-head:hover { background: rgba(255,255,255,.035); }
-.nightly-workspace-chevron {
-  width: 14px; height: 18px; display: grid; place-items: center;
-  color: var(--text-4); flex-shrink: 0; opacity: 0; transition: opacity .12s ease, transform .14s ease;
-  transition: transform .14s ease;
-}
-.nightly-workspace-head:hover .nightly-workspace-chevron,
-.nightly-workspace-head:focus-visible .nightly-workspace-chevron,
-.nightly-workspace.is-collapsed .nightly-workspace-chevron { opacity: 1; }
-.nightly-workspace.is-collapsed .nightly-workspace-chevron { transform: rotate(-90deg); }
-.nightly-workspace.is-collapsed .nightly-workspace-head { margin-bottom: 1px; }
-
 /* Split / Grid pane headers ------------------------------------------------- */
 .nightly-tile-head {
   position: absolute; top: 0; left: 0; right: 0; height: 30px; z-index: 5;
@@ -1152,7 +959,7 @@ p { text-wrap: pretty; }
 
 /* Keyboard focus: this chrome removed default outlines everywhere (inline
    outline:none, custom buttons) and had a single focus-visible rule. */
-.nightly-rail button:focus-visible, .nightly-topbar button:focus-visible, .nightly-inspector button:focus-visible, .nightly-composer button:focus-visible, .nightly-overview button:focus-visible, .nightly-account-popover button:focus-visible, .nightly-tile-head button:focus-visible {
+.nightly-inspector button:focus-visible, .nightly-composer button:focus-visible, .nightly-overview button:focus-visible, .nightly-account-popover button:focus-visible, .nightly-tile-head button:focus-visible {
   outline: 2px solid var(--accent); outline-offset: -2px;
 }
 
@@ -1254,8 +1061,6 @@ p { text-wrap: pretty; }
   background: transparent; color: var(--text-2); font: 500 12px/1 var(--font-ui); cursor: pointer;
 }
 .nightly-attention-act:hover { background: rgba(255,255,255,.06); }
-
-.nightly-thread-copy small.is-lineage { color: var(--text-3); font-family: var(--font-mono); }
 .nightly-context-lineage {
   display: grid; gap: 4px; padding: 10px 14px; border-top: 1px solid var(--border-1);
   color: var(--text-3); font-size: 12px;
@@ -1376,20 +1181,10 @@ p { text-wrap: pretty; }
 
 .shell-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
 .shell-header-actions .nightly-icon-btn:disabled { opacity: .35; cursor: default; background: transparent; border-color: transparent; }
-
-.shell-channel {
-  height: 22px; padding: 0 8px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--accent-a22); background: var(--accent-a06); color: var(--accent);
-  font: 700 10px/1 var(--font-ui); letter-spacing: .6px; text-transform: uppercase;
-  -webkit-app-region: no-drag;
-}
-.shell-channel.is-stable { border-color: var(--border-2); background: transparent; color: var(--text-3); }
-.shell-channel:hover { filter: brightness(1.15); }
 @container shell-header (max-width: 1240px) {
   .shell-header .nightly-account-label { display: none; }
 }
 @container shell-header (max-width: 980px) {
-  .shell-channel { padding: 0 6px; letter-spacing: .2px; }
   .shell-header .nightly-account-menu { display: none; }
   .shell-modes button { padding: 0 8px; }
 }
@@ -1459,7 +1254,6 @@ p { text-wrap: pretty; }
 }
 .shell-work-step pre.is-error { color: #ff8da0; border-color: rgba(255,107,129,.25); }
 .shell-working { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 12px; }
-.shell-working .sush-pulse-dot { width: 7px; height: 7px; border-radius: 50%; }
 
 /* Sush Office */
 .office { position: absolute; inset: 0; overflow: hidden; background: #08090a; }
@@ -1617,15 +1411,6 @@ p { text-wrap: pretty; }
 }
 .ts-row-lead { position: relative; width: 18px; height: 18px; flex-shrink: 0; display: inline-grid; place-items: center; }
 .ts-row-lead .ts-provider.ts-row-logo { border: 0; min-width: 0; padding: 0; opacity: .9; }
-.ts-row-badge {
-  position: absolute; right: -3px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--surface-1); background: currentColor;
-}
-.ts-row-badge.is-warning { color: #ffcb6b; }
-.ts-row-badge.is-destructive { color: #ff6b81; }
-.ts-row-badge.is-info { color: #82aaff; background: transparent; border: 1.5px solid currentColor; box-shadow: none; }
-.ts-row-badge.is-info.is-spinning { border-right-color: transparent; animation: ts-spin .9s linear infinite; }
-.sush-reduce-motion .ts-row-badge.is-spinning { animation: none; }
 .ts-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ts-row-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; line-height: 18px; }
 .ts-row-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 10.5px/14px var(--font-mono); color: var(--text-4); }
@@ -1641,7 +1426,6 @@ p { text-wrap: pretty; }
 
 .sush-reduce-motion .ts-project-body, .sush-reduce-motion .ts-chevron { transition: none; }
 @media (prefers-reduced-motion: reduce) { .ts-project-body, .ts-chevron { transition: none; } }
-@keyframes ts-spin { to { transform: rotate(360deg); } }
 .ts-rename {
   width: 100%; height: 20px; border: 1px solid var(--border-2); border-radius: 4px; padding: 0 4px;
   background: var(--surface-2); color: var(--text-1); font: inherit; font-size: 13px; outline: none;
@@ -1851,7 +1635,6 @@ h2.shell-header-title { margin: 0; font-size: 13.5px; font-weight: 600; }
 
 .sush-t3 .nightly-inspector { border-left-color: var(--border-1) !important; border-top-color: var(--border-1) !important; background: var(--surface-1) !important; }
 .sush-t3 .shell-header .nightly-icon-btn.is-active { color: var(--text-1); background: var(--surface-3); border-color: var(--border-2); }
-.sush-t3 .shell-channel { border-color: var(--border-2); background: transparent; color: var(--text-3); font-family: var(--font-ui); font-size: 10.5px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .sush-t3 .shell-modes button.is-active svg { color: inherit; }
 .sush-t3 .shell-terminal-layer.is-drawer { border-top-color: var(--border-1); }
 .sush-t3 .shell-header { background: var(--surface-0); }
@@ -2493,7 +2276,6 @@ h2.shell-header-title { margin: 0; font-size: 13.5px; font-weight: 600; }
 .ag-status { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); }
 .ag-flex { flex: 1; }
 .ag-time { font-size: 11.5px; color: var(--text-4); font-variant-numeric: tabular-nums; }
-@keyframes ag-breathe { 50% { opacity: .35; } }
 .ag-meta { display: flex; flex-wrap: wrap; gap: 5px; }
 .ag-chip { height: 20px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: 5px; background: rgba(255,255,255,.05); font-size: 11px; color: var(--text-3); white-space: nowrap; }
 .ag-chip.is-mono { font-family: var(--font-mono); font-size: 10.5px; }
@@ -2874,19 +2656,11 @@ h2.shell-header-title { margin: 0; font-size: 13.5px; font-weight: 600; }
 @keyframes sush-glow-breathe { 0%, 100% { opacity: .45; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.06); } }
 @keyframes seducia-scale-idle { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
 @keyframes seducia-scale-listen { 0%, 100% { transform: scale(1.04); } 50% { transform: scale(1.1); } }
-.sush-pulse-dot { animation: none; position: relative; }
-.sush-pulse-dot::after {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; background: inherit; pointer-events: none;
-  animation: sush-pulse-ring 1.8s var(--ease-out) infinite;
-}
-@keyframes sush-pulse-ring { 0% { opacity: .55; transform: scale(1); } 100% { opacity: 0; transform: scale(2.6); } }
-:root.sush-motion-reduced .sush-orb::after, :root.sush-motion-reduced .seducia-idle::after, :root.sush-motion-reduced .seducia-listening::after,
-:root.sush-motion-reduced .sush-pulse-dot::after, :root.sush-motion-reduced .seducia-idle, :root.sush-motion-reduced .seducia-listening,
+:root.sush-motion-reduced .sush-orb::after, :root.sush-motion-reduced .seducia-idle::after, :root.sush-motion-reduced .seducia-listening::after, :root.sush-motion-reduced .seducia-idle, :root.sush-motion-reduced .seducia-listening,
 .sush-lite .sush-orb::after, .sush-lite .seducia-idle::after, .sush-lite .seducia-listening::after,
-.sush-saver .sush-orb::after, .sush-saver .seducia-idle::after, .sush-saver .seducia-listening::after, .sush-saver .sush-pulse-dot::after {
+.sush-saver .sush-orb::after, .sush-saver .seducia-idle::after, .sush-saver .seducia-listening::after {
   animation: none !important;
 }
-:root.sush-motion-reduced .sush-pulse-dot::after { opacity: 0; }
 
 /* ── Exit animations: overlays leave instead of vanishing ──
    Modals add .is-leaving for ~150ms before unmounting (see useLeave). */
@@ -3026,16 +2800,6 @@ h2.shell-header-title { margin: 0; font-size: 13.5px; font-weight: 600; }
    a wash on Home (layered over any wallpaper, transparent elsewhere) and a
    pink/violet bloom at the top of the rail. */
 .sush-home { background-image: var(--wash); }
-.nightly-rail { position: relative; isolation: isolate; }
-.nightly-rail::before {
-  content: ''; position: absolute; left: -60px; top: -80px; width: 340px; height: 240px; z-index: -1; pointer-events: none;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 22%, transparent), rgba(150,96,255,.1) 55%, transparent);
-}
-.nightly-topbar { box-shadow: inset 0 -1px 0 rgba(0,0,0,.3); }
-.nightly-topbar::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent 4%, color-mix(in srgb, var(--accent) 45%, transparent) 40%, rgba(160,110,255,.35) 68%, transparent 96%);
-}
 /* Onboarding aurora: pink from the top right, violet low left, accent bloom centre. */
 .onb-root::before, .onb-root::after { content: ''; position: absolute; pointer-events: none; z-index: 0; }
 .onb-root::before { right: -12%; top: -24%; width: 70vw; height: 70vh; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 24%, transparent), transparent 72%); }
@@ -3073,7 +2837,7 @@ button:disabled[style*="--accent"], .ag-new:disabled, .sush-btn:disabled {
 
 /* ── Tabular numerals on every live number ── */
 .ts-time, .ts-count, .ag-time, .ag-col-count, .ag-chip.is-mono, .mp-row-sub, .st-hint strong,
-.shell-header, .nightly-topbar, .office-chip, .office-xp, .sush-lock-time, .onb-step-count,
+.shell-header, .office-chip, .office-xp, .sush-lock-time, .onb-step-count,
 .sd-totals, .sd-no, [class*="usage"], [class*="Usage"], [class*="credit"], kbd { font-variant-numeric: tabular-nums; }
 /* Usage runway: guard tick on the meter and a quiet forecast. */
 .nightly-usage-bar { position: relative; }
@@ -3100,8 +2864,6 @@ button:disabled[style*="--accent"], .ag-new:disabled, .sush-btn:disabled {
 .ag-term-row.is-waiting { box-shadow: inset 0 0 0 0.5px rgba(255,203,107,.4), 0 8px 26px -12px rgba(255,203,107,.45); }
 .ag-term-row .ag-status { font-size: 12px; white-space: nowrap; }
 .ag-term-last { grid-column: 2 / 4; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Model picker: effort chips under the list. */
-.mp-effort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid rgba(214,190,255,.08); }
 
 /* ── Agents tab, mission control (round 4) ───────────────────────────────── */
 .ag-hero {

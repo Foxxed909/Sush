@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react'
 import { rgba } from '../lib/ui'
-import { POOL_PROVIDERS } from '../lib/agents'
 import { usePolling } from '../hooks/usePolling'
 
 // Account pool capacity for one provider: total remaining (sum across slots)
@@ -71,14 +70,6 @@ function derivePoolFromList(list, provider) {
 }
 
 function PoolBreakdown({ pool, accent }) {
-  if (!pool || pool.slotCount < 1) {
-    return (
-      <div style={{ fontSize: 11, color: 'var(--text-4)', lineHeight: 1.5 }}>
-        No account slots yet. Add logins in Settings ▸ Accounts.
-      </div>
-    )
-  }
-
   const total = pool.poolTotalPct
   const slots = pool.slots || []
 
@@ -136,66 +127,31 @@ function PoolBreakdown({ pool, accent }) {
   )
 }
 
-function usePoolData(providers) {
-  const key = (Array.isArray(providers) ? providers : [providers || 'claude']).join(',')
-  const [pools, setPools] = useState({})
+export default function UsageBar({ provider, accent }) {
+  const [pool, setPool] = useState(null)
 
   const pull = useCallback(async () => {
-    const next = {}
-    for (const provider of key.split(',')) {
-      // A failed pool read falls back to the account list instead of
-      // dropping the provider from the popover.
-      const r = await Promise.resolve(window.sush?.accountsPoolStats?.({ provider })).catch(() => null)
-      if (r?.ok) {
-        next[provider] = r
-        continue
-      }
-      try {
-        const derived = derivePoolFromList(await window.sush?.accountsList?.(), provider)
-        if (derived) next[provider] = derived
-      } catch {}
-    }
-    setPools(next)
-  }, [key])
+    // A failed pool read falls back to the account list instead of
+    // dropping the provider from the page.
+    const r = await Promise.resolve(window.sush?.accountsPoolStats?.({ provider })).catch(() => null)
+    if (r?.ok) { setPool(r); return }
+    let derived = null
+    try { derived = derivePoolFromList(await window.sush?.accountsList?.(), provider) } catch {}
+    setPool(derived)
+  }, [provider])
 
-  // Read at once when the provider set changes (usePolling only re-reads on
+  // Read at once when the provider changes (usePolling only re-reads on
   // its next tick or on refocus), then focus-gated like every other poll.
   useEffect(() => { pull() }, [pull])
   usePolling(pull, 60000)
 
-  return { pools, refresh: pull }
-}
-
-export default function UsageBar({
-  provider,
-  providers,
-  accent,
-  variant = 'provider-panel',
-  style = {}
-}) {
-  const providerList = providers || (provider ? [provider] : POOL_PROVIDERS)
-  const { pools } = usePoolData(providerList)
-  if (variant === 'provider-panel' || variant === 'panel') {
-    const single = provider || providerList[0]
-    const pool = pools[single]
-    if (!pool || pool.slotCount < 1) return null
-    return (
-      <div
-        style={{
-          padding: '10px 12px',
-          borderRadius: 10,
-          border: '1px solid var(--border-2)',
-          background: 'var(--surface-2)',
-          ...style
-        }}
-      >
-        <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-3)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-          {pool.label || providerLabel(single)}
-        </div>
-        <PoolBreakdown pool={pool} accent={accent} />
+  if (!pool || pool.slotCount < 1) return null
+  return (
+    <div style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-2)', background: 'var(--surface-2)' }}>
+      <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-3)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+        {pool.label || providerLabel(provider)}
       </div>
-    )
-  }
-
-  return null
+      <PoolBreakdown pool={pool} accent={accent} />
+    </div>
+  )
 }

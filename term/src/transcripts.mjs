@@ -1,4 +1,3 @@
-import { buildHandoffBrief } from '../../src/renderer/src/lib/handoffBrief.mjs'
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -191,10 +190,4 @@ export function sessionInsight(agent, cwd, { since = 0, env = process.env, now =
   const items = agent === 'claude' ? claudeItems(rows) : codexItems(rows)
   const lastText = [...items].reverse().find(i => i.role === 'assistant')?.text || ''
   return { file: found.file, mtimeMs: found.mtimeMs, state: stateFromItems(items, found.mtimeMs, now), lastText: lastText.trim().split('\n').filter(Boolean).pop() || '', items }
-}
-
-// A hand-off brief: the ask, where it got to, files touched, last words.
-// The brief itself is shared with the desktop app (src/renderer/src/lib/handoffBrief.mjs).
-export function handoffBrief(agentLabel, cwd, items, { maxChars, ...rest } = {}) {
-  return buildHandoffBrief({ fromLabel: agentLabel, cwd, items, maxChars, ...rest })
 }

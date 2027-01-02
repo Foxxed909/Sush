@@ -158,7 +158,7 @@ export default function RightPanel({
               <Icon name="arrowLeft" size={12} /> Back to diff
             </button>
             <div className="flex-1 min-h-0" style={{ position: 'relative' }}>
-              <ChangesTab accent={accent} cwd={activeCwd} onOpenFile={handleOpenFile} settings={settings} />
+              <ChangesTab accent={accent} cwd={activeCwd} onOpenFile={handleOpenFile} />
             </div>
           </div>
         )}
@@ -167,7 +167,7 @@ export default function RightPanel({
         {safeTab === 'tasks' && <TasksTab accent={accent} cwd={activeCwd} onRun={onRun} />}
         {safeTab === 'memory' && <MemoryTab accent={accent} cwd={activeCwd} />}
         {safeTab === 'scripts' && <ScriptsTab accent={accent} cwd={activeCwd} onRun={onRun} />}
-        {safeTab === 'history' && <HistoryTab accent={accent} history={commandHistory} onRun={onRun} settings={settings} />}
+        {safeTab === 'history' && <HistoryTab accent={accent} history={commandHistory} onRun={onRun} />}
         {safeTab === 'snippets' && <SnippetsTab accent={accent} onRun={onRun} />}
         {safeTab === 'ports' && <PortsTab accent={accent} onRun={onRun} />}
         {safeTab === 'docker' && <DockerTab accent={accent} onRun={onRun} />}

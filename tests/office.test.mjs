@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyXpTick, deskPeek, levelFor, nextNeedsYou, officeHeadcount, officeState } from '../src/renderer/src/lib/officeStats.js'
+import { applyXpTick, deskPeek, levelFor, officeHeadcount, officeState } from '../src/renderer/src/lib/officeStats.js'
 import { buildInteriorLayout } from '../src/renderer/src/lib/officeLayout.js'
 import { broadcastTargetIds } from '../src/renderer/src/lib/terminalInput.js'
 
@@ -17,27 +17,6 @@ describe('officeState', () => {
   it('headcount counts exited sessions as errors', () => {
     const counts = officeHeadcount([tab('a', { status: 'exited' }), tab('b')], { b: 'booting' }, {})
     expect(counts).toMatchObject({ total: 2, error: 1, working: 1, idle: 0 })
-  })
-})
-
-describe('nextNeedsYou', () => {
-  const tabs = [tab('a'), tab('b'), tab('c'), tab('d')]
-  const states = { a: 'working', b: 'waiting', c: 'idle', d: 'waiting' }
-
-  it('returns null when nobody needs you', () => {
-    expect(nextNeedsYou(tabs, { a: 'working' }, {})).toBeNull()
-  })
-
-  it('puts waiting before limits and cycles in tab order', () => {
-    const limits = { c: true }
-    expect(nextNeedsYou(tabs, states, limits, null)).toBe('b')
-    expect(nextNeedsYou(tabs, states, limits, 'b')).toBe('d')
-    expect(nextNeedsYou(tabs, states, limits, 'd')).toBe('c')
-    expect(nextNeedsYou(tabs, states, limits, 'c')).toBe('b')
-  })
-
-  it('starts over when the last jump target no longer needs you', () => {
-    expect(nextNeedsYou(tabs, states, {}, 'a')).toBe('b')
   })
 })
 

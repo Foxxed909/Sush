@@ -59,8 +59,8 @@ export const SECTION_TITLES = {
   'Voice & Dictation': 'Voice', Power: 'Performance', System: 'Advanced'
 }
 
-export function Section({ id, label, description, children }) {
-  const desc = description ?? SECTION_DESCRIPTIONS[id]
+export function Section({ id, label, children }) {
+  const desc = SECTION_DESCRIPTIONS[id]
   label = SECTION_TITLES[id] || label
   return (
     <section data-settings-sec={id} className="st-section">

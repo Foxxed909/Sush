@@ -80,10 +80,10 @@ describe('Sush Terminal crew features', () => {
   })
 
   it('writes a hand-off brief with the ask, progress and files', async () => {
-    const { handoffBrief } = await import('../term/src/transcripts.mjs')
-    const brief = handoffBrief('Claude Code', '/p', [
+    const { buildHandoffBrief } = await import('../src/renderer/src/lib/handoffBrief.mjs')
+    const brief = buildHandoffBrief({ fromLabel: 'Claude Code', cwd: '/p', items: [
       { role: 'user', text: 'Add login' }, { role: 'tool', tool: 'Edit', file: '/p/a.js' }, { role: 'assistant', text: 'Login works.' }
-    ])
+    ] })
     expect(brief).toContain('from Claude Code in /p')
     expect(brief).toContain('## Latest ask\nAdd login')
     expect(brief).toContain('Login works.')

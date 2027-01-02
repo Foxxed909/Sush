@@ -28,8 +28,7 @@ export default function PathField({
   onValidChange,
   accent = '#ff6b9d',
   placeholder,
-  autoFocus,
-  dirsOnly = true
+  autoFocus
 }) {
   const [entries, setEntries] = useState([])
   const [open, setOpen] = useState(false)
@@ -72,7 +71,7 @@ export default function PathField({
 
   const lower = partial.toLowerCase()
   const suggestions = entries
-    .filter(e => (dirsOnly ? e.dir : true))
+    .filter(e => e.dir)
     .filter(e => e.name.toLowerCase().startsWith(lower))
     .slice(0, 60)
 

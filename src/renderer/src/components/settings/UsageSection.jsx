@@ -204,7 +204,7 @@ export default function UsageSection({ accent, settings, set }) {
         <Label>Account pool</Label>
         <div style={{ display: 'grid', gap: 8 }}>
           {POOL_PROVIDERS.map(p => (
-            <UsageBar key={p} provider={p} accent={accent} variant="provider-panel" />
+            <UsageBar key={p} provider={p} accent={accent} />
           ))}
         </div>
         <Hint>
